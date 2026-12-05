@@ -2,7 +2,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { buildProviderMcpServer } from "./providerServer.js";
 if (process.argv.includes("--help") || process.argv.includes("-h")) {
-    process.stdout.write("Millwork provider MCP: five read-only metadata tools, offline validation and an online dry-run check.\nUsage: solver-provider-mcp\nConfigure outside chat: MILLWORK_PROVIDER_API_KEY (scoped provider:read only), MILLWORK_PROVIDER_API_URL (including /v1).\nNo submission, webhook, operator, paid-probe, custody or customer execution tools are exposed.\n");
+    process.stdout.write("Millwork provider MCP: five read-only metadata tools and four single-attempt provider writes.\nUsage: solver-provider-mcp\nConfigure outside chat: MILLWORK_PROVIDER_API_KEY (scoped provider:read; add provider:feed only for intended writes), MILLWORK_PROVIDER_API_URL (including /v1).\nWithdraw, feed-source changes and material changes to approved routes require exact server-held human approval. Host confirmation is never approval; uncertain writes are not retried.\nNo domain proof, key management, webhook, operator, paid-probe, custody or customer execution tools are exposed.\n");
 }
 else {
     const apiKey = process.env.MILLWORK_PROVIDER_API_KEY;

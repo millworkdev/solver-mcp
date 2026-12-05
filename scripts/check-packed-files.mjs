@@ -21,7 +21,10 @@ const distFiles = [
   "tools/receipts", "tools/registry", "tools/verifiers",
   "providerIndex", "providerServer", "providerProjection", "provider-sdk/errors", "provider-sdk/httpClient",
   "provider-sdk/provider/index", "provider-sdk/provider/webhookVerifier", "provider-validator/providerValidator", "provider-validator/providerMetadataPolicy",
-  "provider-validator/providerIncumbentCandidates", "provider-validator/providerValidationContext",
+  "provider-validator/providerIncumbentCandidates", "provider-validator/providerValidationContext", "provider-validator/supplierCorrectionGrammar",
+  "provider-sdk/provider/billingCli", "provider-sdk/provider/billingClient", "provider-sdk/provider/billingContract", "provider-sdk/provider/billingCorrection",
+  "provider-sdk/provider/billingCredentials", "provider-sdk/provider/billingEmitter", "provider-sdk/provider/billingFolder",
+  "provider-sdk/provider/supplierCli",
 ].flatMap((base) => [`dist/${base}.js`, `dist/${base}.d.ts`]);
 const allowedPackedFiles = ["LICENSE", "README.md", "package.json", ...distFiles].sort();
 
@@ -52,6 +55,9 @@ if (JSON.stringify(manifest.files) !== JSON.stringify(["dist"])) {
 }
 if (JSON.stringify(manifest.bin) !== JSON.stringify({ "solver-mcp": "./dist/index.js", "solver-provider-mcp": "./dist/providerIndex.js" })) {
   failures.push(`manifest bin drifted: ${JSON.stringify(manifest.bin)}`);
+}
+if (manifest.imports?.["#supplier-correction-grammar"] !== "./dist/provider-validator/supplierCorrectionGrammar.js") {
+  failures.push("correction grammar package import drifted");
 }
 if (manifest.publishConfig?.access !== "public") failures.push("manifest publishConfig.access must be public");
 if (manifest.publishConfig?.provenance !== undefined) {

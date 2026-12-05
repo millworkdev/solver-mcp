@@ -21,7 +21,7 @@ let caseCount = 0;
 function runCase(caseName, fileName, content, expectation, expectedFragment = "") {
   caseCount += 1;
   const caseDirectory = join(workDirectory, caseName);
-  mkdirSync(caseDirectory, { recursive: true });
+  mkdirSync(dirname(join(caseDirectory, fileName)), { recursive: true });
   writeFileSync(join(caseDirectory, fileName), content);
   let output = "";
   let scannerFailed = false;
@@ -110,6 +110,75 @@ runCase(
   `Create a key at ${appKeysUrl} and review spending at ${appBillingUrl}.\n`,
   "accepts",
 );
+
+// These helpers are shipped inside the embedded provider SDK. Its reserved
+// fixture origin and ephemeral callback do not permit URLs in adjacent files.
+const embeddedProviderDirectory = ["dist/", "provider-sdk/", "provider/"].join("");
+const embeddedBillingCli = embeddedProviderDirectory + "billingCli.js";
+const embeddedSupplierCli = embeddedProviderDirectory + "supplierCli.js";
+const providerFixtureOrigin = ["https:", "//app", ".example"].join("");
+const providerLoopbackOrigin = ["http:", "//127.0.0.1"].join("");
+const providerLoginParserBase = providerLoopbackOrigin + ":0/callback";
+const providerLoginCallback = providerLoopbackOrigin + ":${address.port}/callback?state=${encodeURIComponent(state)}";
+const urlLiteral = (url) => "const destination = `" + url + "`;\n";
+const providerUrlFailure = "URL outside the allowed public set";
+
+for (const [index, file] of [embeddedBillingCli, embeddedSupplierCli].entries()) {
+  runCase(`provider-fixture-origin-${index}-accepts`, file, urlLiteral(providerFixtureOrigin), "accepts");
+  for (const [variant, url] of [
+    providerFixtureOrigin + ".com",
+    providerFixtureOrigin + "/other",
+    providerFixtureOrigin + "?token=fixture",
+    providerFixtureOrigin + "#extra",
+    ["http:", "//app", ".example"].join(""),
+    ["https:", "//user@app", ".example"].join(""),
+  ].entries()) {
+    runCase(`provider-fixture-origin-${index}-variant-${variant}-rejects`, file, urlLiteral(url), "rejects", providerUrlFailure);
+  }
+}
+runCase("provider-login-parser-base-accepts", embeddedSupplierCli, urlLiteral(providerLoginParserBase), "accepts");
+runCase("provider-login-callback-accepts", embeddedSupplierCli, urlLiteral(providerLoginCallback), "accepts");
+
+for (const [index, file] of [
+  embeddedProviderDirectory + "billingCli.d.ts",
+  embeddedProviderDirectory + "supplierCli.d.ts",
+  embeddedProviderDirectory + "other.js",
+  "README.md",
+  ["dist/provider/", "supplierCli.js"].join(""),
+].entries()) {
+  for (const [variant, url] of [providerFixtureOrigin, providerLoopbackOrigin, providerLoginParserBase, providerLoginCallback].entries()) {
+    runCase(`provider-url-neighbor-${index}-${variant}-rejects`, file, urlLiteral(url), "rejects", providerUrlFailure);
+  }
+}
+for (const [index, url] of [providerLoopbackOrigin, providerLoginParserBase, providerLoginCallback].entries()) {
+  runCase(`billing-cli-loopback-${index}-rejects`, embeddedBillingCli, urlLiteral(url), "rejects", providerUrlFailure);
+}
+
+for (const [index, url] of [
+  providerLoopbackOrigin,
+  providerLoopbackOrigin + ":0",
+  providerLoopbackOrigin + ":0/other",
+  providerLoginParserBase + "?extra=1",
+  providerLoginParserBase + "#extra",
+  providerLoopbackOrigin + ":1/callback",
+  providerLoginParserBase + "/extra",
+  providerLoopbackOrigin + ":8080/other",
+  providerLoopbackOrigin + ".evil.example",
+  ["http:", "//127.0.0.2"].join(""),
+  providerLoginCallback.replace("/callback?", "/other?"),
+  providerLoginCallback.replace("encodeURIComponent(state)", "encodeURIComponent(other)"),
+  providerLoginCallback + "&extra=1",
+  providerLoginCallback + "#extra",
+  providerLoginCallback.replace("${encodeURIComponent(state)}", "${state}"),
+  providerLoopbackOrigin + ":8080/callback?state=fixed",
+].entries()) {
+  runCase(`provider-loopback-variant-${index}-rejects`, embeddedSupplierCli, urlLiteral(url), "rejects", providerUrlFailure);
+}
+runCase("provider-login-nontemplate-rejects", embeddedSupplierCli, 'const destination = "' + providerLoginCallback + '";\n', "rejects", providerUrlFailure);
+runCase("provider-login-incomplete-template-rejects", embeddedSupplierCli, urlLiteral(providerLoginCallback.slice(0, -1)), "rejects", providerUrlFailure);
+runCase("provider-login-valid-neighbor-does-not-authorize-query", embeddedSupplierCli,
+  urlLiteral(providerLoginCallback) + urlLiteral(providerLoginCallback + "&extra=1"), "rejects", providerUrlFailure);
+
 runCase("missing-dot-slash-in-comment-rejects", "sample.js", `// See ${missingDotSlash} for details.\n`, "rejects", "not public here");
 runCase("missing-dot-slash-in-string-rejects", "sample.js", `const note = "${missingDotSlash}";\n`, "rejects", "not public here");
 runCase("missing-dot-dot-in-comment-rejects", "sample.js", `// See ${missingDotDot} for details.\n`, "rejects", "not public here");

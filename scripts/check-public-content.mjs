@@ -64,6 +64,23 @@ const allowedUrlPatterns = [
   /^https:\/\/claude\.com\/claude-code\b/,
 ];
 
+// The embedded provider CLI retains the SDK's reserved example origin and
+// ephemeral login callback literals. Keep those exceptions on the exact
+// compiled consumers; they are not additional public links for other files.
+function isAllowedEmbeddedProviderUrl(path, url, raw, offset) {
+  const supplierCli = "dist/provider-sdk/provider/supplierCli.js";
+  if (path !== supplierCli && path !== "dist/provider-sdk/provider/billingCli.js") return false;
+  if (/^https:\/\/app\.example$/.test(url)) return true;
+  if (path !== supplierCli) return false;
+  // Port zero is only the fixed URL-parsing base, not a listener destination.
+  if (/^http:\/\/127\.0\.0\.1:0\/callback$/.test(url)) return true;
+  // The URL tokenizer stops at the closing parenthesis. Require the rest
+  // of this exact template too, so a changed query or fragment is rejected.
+  return /^http:\/\/127\.0\.0\.1:\$\{address\.port\}\/callback\?state=\$\{encodeURIComponent\(state$/.test(url)
+    && raw[offset - 1] === "`"
+    && raw.slice(offset + url.length).startsWith(")}`");
+}
+
 // Assembled from fragments so this file passes its own scan.
 const jargonWord = ["B", "YOK"].join("");
 const internalProductWord = ["Solver", "API"].join("");
@@ -105,9 +122,11 @@ const allowedHostPaths = [
 
 for (const path of textFiles) {
   const raw = readFileSync(resolve(repositoryRoot, path), "utf8");
-  const urls = raw.match(/https?:\/\/[^\s"'`)\]>]+/g) ?? [];
-  for (const url of urls) {
-    if (!allowedUrlPatterns.some((pattern) => pattern.test(url))) {
+  const urls = raw.matchAll(/https?:\/\/[^\s"'`)\]>]+/g);
+  for (const match of urls) {
+    const url = match[0];
+    if (!allowedUrlPatterns.some((pattern) => pattern.test(url))
+      && !isAllowedEmbeddedProviderUrl(path, url, raw, match.index)) {
       failures.push(`${path}: URL outside the allowed public set: ${url}`);
     }
   }

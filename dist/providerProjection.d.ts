@@ -1,4 +1,4 @@
-import type { ProviderProfileView, ProviderWorkspaceView } from "../dist/provider-sdk/provider/index.js";
+import type { ProviderProfileView, ProviderWorkspaceView, ProviderFeedSubmission, ProviderDeprecation, ProviderWithdrawal, ProviderFeedSource } from "../dist/provider-sdk/provider/index.js";
 export declare const PROVIDER_MCP_ROUTE_ID_SCHEMA: {
     type: string;
     maxLength: number;
@@ -28,6 +28,66 @@ export declare const PROVIDER_MCP_ONLINE_CHECK_SCHEMA: {
     additionalProperties: boolean;
     required: string[];
     properties: Record<string, object>;
+};
+export declare const PROVIDER_MCP_SUBMISSION_SCHEMA: {
+    type: "object";
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, object>;
+};
+export declare const PROVIDER_MCP_LIFECYCLE_SCHEMA: {
+    type: "object";
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, object>;
+};
+export declare const PROVIDER_MCP_FEED_SOURCE_SCHEMA: {
+    type: "object";
+    additionalProperties: boolean;
+    required: string[];
+    properties: Record<string, object>;
+};
+export declare function providerSubmissionStatus(view: ProviderFeedSubmission): {
+    snapshot_id: string;
+    feed_etag: string;
+    listed: false;
+    next_actor: "provider" | "operator";
+    validation: {
+        result: "validated" | "nonconformant";
+        counts: {
+            error: number;
+            warning: number;
+        };
+    };
+    models: {
+        index: number;
+        route_id: string | null;
+        route_id_trust: string;
+        revision_id: string | null;
+        outcome: "rejected" | "unchanged" | "staged_new" | "restaged_material_change" | "restaged_after_withdrawal" | "not_staged";
+        approval_voided: boolean;
+    }[];
+    absent_routes: {
+        route_id: string;
+        route_id_trust: string;
+    }[];
+};
+export declare function providerLifecycleStatus(view: ProviderDeprecation | ProviderWithdrawal): {
+    route_id: string;
+    route_id_trust: string;
+    revision_id: string;
+    revision: number;
+    state: "deprecated" | "retired";
+    listed: false;
+    next: {
+        actor: "provider" | "operator" | "none";
+    };
+};
+export declare function providerFeedSourceStatus(view: ProviderFeedSource): {
+    configured: boolean;
+    enabled: boolean;
+    pull_interval_seconds: number;
+    listed: false | undefined;
 };
 export declare function providerProfileStatus(view: ProviderProfileView): {
     tenant_id: string;
@@ -82,6 +142,7 @@ export declare function providerWorkspaceStatus(view: ProviderWorkspaceView): {
     };
     routes: {
         revision: number;
+        subject_sha256: string;
         created_at: string;
         t2_valid_until: string | null;
         expired: boolean;

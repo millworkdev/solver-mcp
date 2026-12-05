@@ -1,6 +1,6 @@
 {
   "name": "@millwork/solver-mcp",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "Millwork Solver execution MCP server -- the solver_* tools over stdio.",
   "keywords": [
     "mcp",
@@ -31,7 +31,8 @@
     "#solver-run-admission": "./dist/sdk/runAdmission.js",
     "#solver-run-authorization-boundary": "./dist/sdk/runAuthorizationBoundary.js",
     "#provider-feed-validator": "./dist/provider-validator/providerValidator.js",
-    "#provider-validation-context": "./dist/provider-validator/providerValidationContext.js"
+    "#provider-validation-context": "./dist/provider-validator/providerValidationContext.js",
+    "#supplier-correction-grammar": "./dist/provider-validator/supplierCorrectionGrammar.js"
   },
   "exports": {
     ".": {

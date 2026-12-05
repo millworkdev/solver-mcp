@@ -40,7 +40,7 @@ export const PROVIDER_MCP_WORKSPACE_SCHEMA = closed({
     terms: closed({ current: { type: "boolean" }, accepted_at: timestamp, can_accept: { type: "boolean" } }),
     domain: closed({ current: { type: "boolean" }, verified_at: nullable(timestamp), valid_until: nullable(timestamp) }),
     next: closed({ actor }),
-    routes: routes(closed({ ...routeProperties, revision: count, created_at: timestamp, t2_valid_until: nullable(timestamp),
+    routes: routes(closed({ ...routeProperties, revision: count, subject_sha256: { type: "string", pattern: "^[a-f0-9]{64}$" }, created_at: timestamp, t2_valid_until: nullable(timestamp),
         expired: { type: "boolean" }, probe: closed({ status: { enum: ["none", "active", "expired", "revoked", "closed"] }, expires_at: nullable(timestamp) }),
         next: closed({ actor }),
     })),
@@ -59,6 +59,37 @@ export const PROVIDER_MCP_VALIDATION_SCHEMA = closed({
 export const PROVIDER_MCP_ONLINE_CHECK_SCHEMA = closed({
     validation: PROVIDER_MCP_VALIDATION_SCHEMA, listed: { const: false }, next: closed({ actor }),
 });
+export const PROVIDER_MCP_SUBMISSION_SCHEMA = closed({
+    snapshot_id: id, feed_etag: feedEtag, listed: { const: false }, next_actor: actor,
+    validation: closed({ result: { enum: ["validated", "nonconformant"] }, counts: closed({ error: count, warning: count }) }),
+    models: routes(closed({ index: count, route_id: nullable(PROVIDER_MCP_ROUTE_ID_SCHEMA),
+        route_id_trust: { const: "untrusted_provider_input" }, revision_id: nullable(id), approval_voided: { type: "boolean" },
+        outcome: { enum: ["staged_new", "restaged_material_change", "restaged_after_withdrawal", "unchanged", "rejected", "not_staged"] },
+    })),
+    absent_routes: routes(closed({ route_id: PROVIDER_MCP_ROUTE_ID_SCHEMA, route_id_trust: { const: "untrusted_provider_input" } })),
+});
+export const PROVIDER_MCP_LIFECYCLE_SCHEMA = closed({
+    route_id: PROVIDER_MCP_ROUTE_ID_SCHEMA, route_id_trust: { const: "untrusted_provider_input" },
+    revision_id: id, revision: count, state: { enum: ["deprecated", "retired"] }, listed: { const: false }, next: closed({ actor }),
+});
+export const PROVIDER_MCP_FEED_SOURCE_SCHEMA = closed({
+    configured: { const: true }, enabled: { type: "boolean" }, pull_interval_seconds: { type: "integer", minimum: 900, maximum: 86400 }, listed: { const: false },
+});
+export function providerSubmissionStatus(view) {
+    return { snapshot_id: view.snapshot_id, feed_etag: view.feed_etag, listed: view.listed, next_actor: view.next_actor,
+        validation: { result: view.validation.result, counts: { error: view.validation.counts.error, warning: view.validation.counts.warning } },
+        models: view.models.map(model => ({ index: model.index, route_id: model.route_id, route_id_trust: "untrusted_provider_input",
+            revision_id: model.revision_id, outcome: model.outcome, approval_voided: model.approval_voided })),
+        absent_routes: view.absent_route_ids.map(route_id => ({ route_id, route_id_trust: "untrusted_provider_input" })),
+    };
+}
+export function providerLifecycleStatus(view) {
+    return { route_id: view.route_id, route_id_trust: "untrusted_provider_input", revision_id: view.revision_id,
+        revision: view.revision, state: view.state, listed: view.listed, next: { actor: view.next.actor } };
+}
+export function providerFeedSourceStatus(view) {
+    return { configured: true, enabled: view.enabled, pull_interval_seconds: view.pull_interval_seconds, listed: view.listed };
+}
 // Explicit construction is the information boundary. Never spread an API view:
 // future provider fields, legal copy and operator notes must stay outside MCP.
 function routeStatus(route) {
@@ -86,7 +117,7 @@ export function providerWorkspaceStatus(view) {
         terms: { current: view.terms.current, accepted_at: view.terms.accepted_at, can_accept: view.terms.can_accept },
         domain: { current: view.domain.current, verified_at: view.domain.verified_at, valid_until: view.domain.valid_until },
         next: { actor: view.next.actor },
-        routes: view.routes.map(route => ({ ...routeStatus(route), revision: route.revision, created_at: route.created_at,
+        routes: view.routes.map(route => ({ ...routeStatus(route), revision: route.revision, subject_sha256: route.subject_sha256, created_at: route.created_at,
             t2_valid_until: route.t2_valid_until, expired: route.expired,
             probe: { status: route.probe.status, expires_at: route.probe.expires_at ?? null }, next: { actor: route.next.actor },
         })),

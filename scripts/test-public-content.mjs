@@ -189,6 +189,17 @@ runCase("flag-lookalike-test-rejects", "sample.js", `// See ${flagLookalikeTest}
 runCase("flag-lookalike-exec-in-string-rejects", "sample.js", `const f = "${flagLookalikeExec}";\n`, "rejects", "not public here");
 runCase("flag-lookalike-flags-rejects", "sample.js", `// See ${flagLookalikeFlags} for details.\n`, "rejects", "not public here");
 runCase("regex-literal-in-prose-rejects", "notes.md", `Matched by ${regexLiteralLine}.\n`, "rejects", "not public here");
+// The pinned file name is assembled too: this tree's own scan resolves it.
+const pinnedManagedFile = ["dist/sdk/", "managedAccessPreview.js"].join("");
+const memberKeyGuard = ["if (/solverapi_member_", "/i.test(key)) throw new Error(\"Use the member key only as a credential.\");\n"].join("");
+runCase("pinned-member-key-literal-accepts", pinnedManagedFile, memberKeyGuard, "accepts");
+runCase("pinned-control-character-literal-accepts", pinnedManagedFile,
+  ["|| /[\\u0000-\\u001f]|solverapi_member_", "/i.test(input.model_id);\n"].join(""), "accepts");
+runCase("unpinned-enclosing-literal-rejects", pinnedManagedFile,
+  ["|| /other|solverapi_member_", "/i.test(input.model_id);\n"].join(""), "rejects", "not public here");
+runCase("pinned-member-key-literal-elsewhere-rejects", "dist/server.js", memberKeyGuard, "rejects", "not public here");
+runCase("pinned-member-key-literal-without-call-rejects", pinnedManagedFile, ["// see /solverapi_member_", "/i.test\n"].join(""), "rejects", "not public here");
+runCase("other-literal-in-pinned-file-rejects", pinnedManagedFile, `if (${regexLiteralLine}) return;\n`, "rejects", "not public here");
 runCase("nonpublic-path-in-code-still-rejects", "helper.js", `${regexLiteralLine}; // per ${nonpublicPath}\n`, "rejects", "not public here");
 runCase(
   "plain-public-prose-accepts",

@@ -119,6 +119,26 @@ const allowedHostPaths = [
   "/etc/millwork/run-authorization-boundary.json",
 ];
 
+// Exact regular-expression literals in shipped code whose closing slash, flag
+// and method call read like a path. Each is pinned to the one file that ships
+// it and to its whole enclosing literal, from the opening slash to the call's
+// parenthesis. The same text in any other file or literal, or any other flag
+// lookalike, still fails; nothing is exempted on a suffix.
+// Assembled from fragments because this script scans itself.
+const memberKeyGuard = ["solverapi_member_", "/i.test"].join("");
+const allowedCodeLiterals = [
+  // The member-key guards of the default-off managed-access server.
+  { path: ["dist/sdk/", "managedAccessPreview.js"].join(""), reference: memberKeyGuard,
+    literals: [`/${memberKeyGuard}(`, `/[\\u0000-\\u001f]|${memberKeyGuard}(`] },
+];
+function isAllowedCodeLiteral(path, text, reference, index) {
+  return allowedCodeLiterals.some((allowed) => allowed.path === path && allowed.reference === reference
+    && allowed.literals.some((literal) => {
+      const offset = literal.indexOf(reference);
+      return index >= offset && text.startsWith(literal, index - offset);
+    }));
+}
+
 
 for (const path of textFiles) {
   const raw = readFileSync(resolve(repositoryRoot, path), "utf8");
@@ -143,6 +163,7 @@ for (const path of textFiles) {
   for (const referenceMatch of text.matchAll(pathReferencePattern)) {
     const reference = referenceMatch[0];
     if (referenceMatch.index > 0 && text[referenceMatch.index - 1] === "@") continue;
+    if (isAllowedCodeLiteral(path, text, reference, referenceMatch.index)) continue;
     // Only when the match is the whole of one of those exact absolute paths,
     // compared as a complete token. A slash must immediately precede it, and
     // what follows depends on where the token sits:

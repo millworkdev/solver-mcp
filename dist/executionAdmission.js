@@ -1,4 +1,4 @@
-import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, inventoryRunConsent, settledReceiptCharge, TestedByokPrecheckError, } from "#solver-run-admission";
+import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, inventoryRunConsent, settledReceiptCharge, MANAGED_POOL_QUOTE_REQUIRED, managedPoolQuoteRequiredDocument, TestedByokPrecheckError, } from "#solver-run-admission";
 import { resolveRunAuthorizationBoundary, unsupportedRunBoundaryReport, } from "#solver-run-authorization-boundary";
 import { SolverApiError } from "./errors.js";
 const AUTHORITATIVE_NO_ACCEPT_PROBLEMS = new Set([
@@ -10,6 +10,7 @@ const AUTHORITATIVE_NO_ACCEPT_PROBLEMS = new Set([
     "quota_exceeded",
     "insufficient_credit",
     "credit_wallet_frozen",
+    MANAGED_POOL_QUOTE_REQUIRED,
 ]);
 const HOST_APPROVAL_REFUSALS = new Set([
     "missing_authorization",
@@ -144,8 +145,11 @@ export function deriveRunAdmissionFacts(input) {
     };
 }
 function isAuthoritativeRefusal(error) {
-    return error instanceof SolverApiError
-        && AUTHORITATIVE_NO_ACCEPT_PROBLEMS.has(error.problem.type.split("/").at(-1) ?? "");
+    if (!(error instanceof SolverApiError))
+        return false;
+    const code = error.problem.type.split("/").at(-1) ?? "";
+    return AUTHORITATIVE_NO_ACCEPT_PROBLEMS.has(code)
+        && (code !== MANAGED_POOL_QUOTE_REQUIRED || error.status === 409);
 }
 function recoveryDocument(input) {
     return {
@@ -383,7 +387,10 @@ export async function submitWithRunAdmission(input) {
     }
     catch (error) {
         if (grant.action === "submit" && isAuthoritativeRefusal(error)) {
-            await admission.releaseAfterAuthoritativeRefusal(grant, error instanceof Error ? error.message : "authoritative refusal");
+            await admission.releaseAfterAuthoritativeRefusal(grant, error.message);
+            if (error.problem.type.split("/").at(-1) === MANAGED_POOL_QUOTE_REQUIRED) {
+                throw new RunAdmissionActionRequired({ ...managedPoolQuoteRequiredDocument(), problem: error.problem });
+            }
             throw error;
         }
         throw new RunAdmissionActionRequired(recoveryDocument({

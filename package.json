@@ -1,6 +1,6 @@
 {
   "name": "@millwork/solver-mcp",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "description": "Millwork Solver execution MCP server -- the solver_* tools over stdio.",
   "keywords": [
     "mcp",
@@ -25,7 +25,8 @@
   "types": "./dist/index.d.ts",
   "bin": {
     "solver-mcp": "./dist/index.js",
-    "solver-provider-mcp": "./dist/providerIndex.js"
+    "solver-provider-mcp": "./dist/providerIndex.js",
+    "solver-managed-mcp": "./dist/managedAccessPreviewServer.js"
   },
   "imports": {
     "#solver-run-admission": "./dist/sdk/runAdmission.js",

@@ -5,10 +5,11 @@
     "strip map-reference comment lines from *.js",
     "apply the private export recipe's single-line replacement table in order",
     "remove private tool modules and registry entries plus the exact private inventory instruction module/import/entry, then verify the 28-tool public surface",
-    "remove the fixture-only managed-pool types from the bundled SDK wire types by one exact cut, matching exactly once"
+    "remove the fixture-only managed-pool types from the bundled SDK wire types by one exact cut, matching exactly once",
+    "admit the member managed-access client only in the separate managed server, its bundled SDK modules and the shared host admission module"
   ],
   "aggregate_digest_formula": "sha256 over the sorted lines '<sha256>  ./<path relative to dist>\\n' of every exported file",
-  "file_count": 78,
+  "file_count": 88,
   "files": [
     {
       "path": "dist/errors.d.ts",
@@ -24,7 +25,7 @@
     },
     {
       "path": "dist/executionAdmission.js",
-      "sha256": "0b8f8cd96adf6b9987b759d10794c58e633f58481b6d2195934ebedfbe97f2fa"
+      "sha256": "5bc9daf9fffcac94595fbfe2ed3d6197f52231f7968b11b004b4ea487cd690cd"
     },
     {
       "path": "dist/httpClient.d.ts",
@@ -41,6 +42,14 @@
     {
       "path": "dist/index.js",
       "sha256": "12d66461b9bc35617837529be0856740078dd38cb6daeaa61f4ea11e7d991c33"
+    },
+    {
+      "path": "dist/managedAccessPreviewServer.d.ts",
+      "sha256": "28b34986dee6d5405528e543ff01ebc02bb8174f41b6975a07927222909689be"
+    },
+    {
+      "path": "dist/managedAccessPreviewServer.js",
+      "sha256": "2221894791df8a3bb2cacb605f14d4d87acd838c06a72f7d657b35936321e920"
     },
     {
       "path": "dist/provider-sdk/errors.d.ts",
@@ -68,7 +77,7 @@
     },
     {
       "path": "dist/provider-sdk/provider/billingClient.d.ts",
-      "sha256": "8c917ba7422086ac0ed2b8aac369f3fa35136e7ce18b95835fd4032682285ffd"
+      "sha256": "ef4f1817463e16334fa542e16f8237e1bd1628535520bc2ecf39ec04bcda8776"
     },
     {
       "path": "dist/provider-sdk/provider/billingClient.js",
@@ -76,11 +85,11 @@
     },
     {
       "path": "dist/provider-sdk/provider/billingContract.d.ts",
-      "sha256": "977bdbd9d65b97c71623eec2691c1e02f26351c6f44e03f27ccf7c2f69c82c89"
+      "sha256": "19444c85ec00f2e03751da33c99b3c5d75775196c07dd57f7a86cc73d2060203"
     },
     {
       "path": "dist/provider-sdk/provider/billingContract.js",
-      "sha256": "0cb56422508fbad72b0c5f54c90273816f8dd7e8d9da0310b1897233ccfe3aa5"
+      "sha256": "2af75454f7b014709734a27302399c14d6c044b2f78452c6ac1b941bff3f2d84"
     },
     {
       "path": "dist/provider-sdk/provider/billingCorrection.d.ts",
@@ -211,6 +220,38 @@
       "sha256": "9a8f3f25ba341e95b39efcc9a74216a6b3ed8205b413e5628fc1c9f985b39a68"
     },
     {
+      "path": "dist/sdk/errors.d.ts",
+      "sha256": "5356ec6647980d7df9772b57f571a205c756870bd810c1af2e5896d799fd0895"
+    },
+    {
+      "path": "dist/sdk/errors.js",
+      "sha256": "32073eef64f1600e2d1d610ecb9b86e1ff91b7a3d78378bda7ae3a0561a69018"
+    },
+    {
+      "path": "dist/sdk/httpClient.d.ts",
+      "sha256": "93483c7fe852942eb18ace123260a566a453fdfce0aeafeb5688d428b8e95278"
+    },
+    {
+      "path": "dist/sdk/httpClient.js",
+      "sha256": "60fe83518ee9ad9861d192c45d1105773d7b37c74bd0ab915f5ca22c3d095839"
+    },
+    {
+      "path": "dist/sdk/managedAccessPreview.d.ts",
+      "sha256": "ba5ba63e8ee665b1f0540f588a29b617ac6fc52dc8e977d5cb9e8bf0c718f9c5"
+    },
+    {
+      "path": "dist/sdk/managedAccessPreview.js",
+      "sha256": "8978909c4f5a85d19dac5f62a79bb8e4cfb61836eb83af871ca9b70858e01427"
+    },
+    {
+      "path": "dist/sdk/managedHostApproval.d.ts",
+      "sha256": "4451c4024c3221a807657d971e797d3130c32f3b72efe96783a1a7505cea7391"
+    },
+    {
+      "path": "dist/sdk/managedHostApproval.js",
+      "sha256": "be6e508e1320e62d419b1bcd8d2f2e8ccd2c9526ae1aa6bf769798e48fa637f2"
+    },
+    {
       "path": "dist/sdk/modelInventory.d.ts",
       "sha256": "4cbc06a8e30e47c0340065686fab15d5b9e96a6d9c685d41270688331a43f4c5"
     },
@@ -220,11 +261,11 @@
     },
     {
       "path": "dist/sdk/runAdmission.d.ts",
-      "sha256": "952c8e756770304c4bd110f749769e6b2d7d45ae1b0972dedb5c6ddfc97dbe77"
+      "sha256": "c1536e6801c8abd757767548579dcde20268508d9686d45cf605767c589398dc"
     },
     {
       "path": "dist/sdk/runAdmission.js",
-      "sha256": "04a2aa97ff97e3c57f33bb0eff8350bca3133d7ca43a5b2a080b36d01607b718"
+      "sha256": "4e9f90094c94754770183e36646bdf26fc9d4243373d1105f5dbc7d91cfc3602"
     },
     {
       "path": "dist/sdk/runAuthorizationBoundary.d.ts",
@@ -323,5 +364,5 @@
       "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
     }
   ],
-  "aggregate_sha256": "9e37c5689c07aa8371d9295bb866f879870cd815d191ae88640ef21f2cdaeaa8"
+  "aggregate_sha256": "0caad613815fdc68c5ae88d27ef1eb576406b3ec82769d950be6b01d155ea1b3"
 }

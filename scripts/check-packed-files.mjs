@@ -25,6 +25,8 @@ const distFiles = [
   "provider-sdk/provider/billingCli", "provider-sdk/provider/billingClient", "provider-sdk/provider/billingContract", "provider-sdk/provider/billingCorrection",
   "provider-sdk/provider/billingCredentials", "provider-sdk/provider/billingEmitter", "provider-sdk/provider/billingFolder",
   "provider-sdk/provider/supplierCli",
+  // The default-off member managed-access server behind `solver-managed-mcp`.
+  "managedAccessPreviewServer", "sdk/managedAccessPreview", "sdk/managedHostApproval", "sdk/httpClient", "sdk/errors",
 ].flatMap((base) => [`dist/${base}.js`, `dist/${base}.d.ts`]);
 const allowedPackedFiles = ["LICENSE", "README.md", "package.json", ...distFiles].sort();
 
@@ -53,7 +55,11 @@ if (manifest.repository?.url !== "git+https://github.com/millworkdev/solver-mcp.
 if (JSON.stringify(manifest.files) !== JSON.stringify(["dist"])) {
   failures.push(`manifest files must be exactly ["dist"], got ${JSON.stringify(manifest.files)}`);
 }
-if (JSON.stringify(manifest.bin) !== JSON.stringify({ "solver-mcp": "./dist/index.js", "solver-provider-mcp": "./dist/providerIndex.js" })) {
+if (JSON.stringify(manifest.bin) !== JSON.stringify({
+  "solver-mcp": "./dist/index.js",
+  "solver-provider-mcp": "./dist/providerIndex.js",
+  "solver-managed-mcp": "./dist/managedAccessPreviewServer.js",
+})) {
   failures.push(`manifest bin drifted: ${JSON.stringify(manifest.bin)}`);
 }
 if (manifest.imports?.["#supplier-correction-grammar"] !== "./dist/provider-validator/supplierCorrectionGrammar.js") {

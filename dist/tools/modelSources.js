@@ -27,7 +27,8 @@ export const startSourceHandoffTool = {
     description: "Start setup for the selected provider account (POST /v1/source-credential-handoffs). " +
         "Give the returned private continue_url to the user to open in their regular browser, where they complete approval or key entry. " +
         "Never ask for a provider credential in chat or a tool call. Browser completion is not the finish: poll this setup next. " +
-        "For aws_bedrock, api_key is the normal setup method; aws_sts_sigv4 is a separate advanced choice, never a fallback.",
+        "For API key replacement, pass the saved connection ID the user selected as replace_connection_id. The private page verifies and installs the key. " +
+        "For aws_bedrock, api_key is the normal setup method; aws_sts_sigv4 is a separate advanced choice.",
     inputSchema: {
         type: "object",
         required: ["source_id", "auth_scheme"],
@@ -37,8 +38,9 @@ export const startSourceHandoffTool = {
             auth_scheme: {
                 type: "string",
                 enum: ["api_key", "oauth2", "aws_sts_sigv4"],
-                description: "A setup method offered for this provider. Follow its browser instructions; api_key does not mean paste a key into this tool.",
+                description: "A setup method offered for this provider. Follow its browser instructions.",
             },
+            replace_connection_id: { type: "string", description: "The saved API-key connection the user selected for replacement." },
         },
     },
     async handler(args, context) {
@@ -46,7 +48,8 @@ export const startSourceHandoffTool = {
         return context.backend.request({
             method: "POST",
             path: "source-credential-handoffs",
-            body: { source_id: args.source_id, auth_scheme: args.auth_scheme },
+            body: { source_id: args.source_id, auth_scheme: args.auth_scheme,
+                ...(args.replace_connection_id ? { replace_connection_id: args.replace_connection_id } : {}) },
         });
     },
 };
@@ -54,7 +57,8 @@ export const startSourceHandoffTool = {
 export const pollSourceHandoffTool = {
     name: "solver_poll_source_handoff",
     description: "Check whether the provider's private browser setup is complete " +
-        "(GET /v1/source-credential-handoffs/{handoff_intent_id}). When completed, use the returned setup details unchanged to save the provider connection.",
+        "(GET /v1/source-credential-handoffs/{handoff_intent_id}). For new setup, use completed details unchanged to save the connection. " +
+        "For a handoff with replace_connection_id, consumed means the replacement passed and was installed. Report Key is working and keep the existing connection.",
     inputSchema: {
         type: "object",
         required: ["handoff_intent_id"],

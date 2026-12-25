@@ -587,8 +587,13 @@ export declare const providerTools: readonly [{
     readonly inputSchema: {
         readonly type: "object";
         readonly additionalProperties: false;
-        readonly required: readonly ["feed_url", "approval_id"];
+        readonly required: readonly ["feed_url", "approval_id", "if_match"];
         readonly properties: {
+            readonly if_match: {
+                readonly type: "string";
+                readonly minLength: 1;
+                readonly maxLength: 200;
+            };
             readonly feed_url: {
                 readonly type: "string";
                 readonly minLength: 1;

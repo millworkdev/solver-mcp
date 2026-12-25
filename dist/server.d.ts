@@ -1,8 +1,11 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { type SolverBackendOptions } from "./httpClient.js";
+import { type ToolDefinition } from "./toolDefinition.js";
 /** The version advertised during MCP initialization, sourced from the installed package. */
 export declare const MCP_SERVER_VERSION: string;
 export declare const MILLWORK_WORKFLOW_INSTRUCTIONS: string;
+export declare const namedVerifierQuoteTool: ToolDefinition;
+export declare const memberSubmitTool: ToolDefinition;
 /**
  * Assembles the MCP server: one authenticated backend client shared by every
  * tool (the server documentation -- "the MCP server authenticates once... every

@@ -111,9 +111,12 @@ idempotency key. Echo submissions remain free and do not require this approval.
 
 ## Tool surface
 
-The server registers exactly 28 `solver_*` tools; `tools/list` over stdio is
-the authoritative surface, and every tool description states what the tool
-maps to and whether it writes. No tool ever accepts or returns raw credential
+With an organization key, the server registers exactly 28 `solver_*` tools.
+With a member key it also registers `solver_quote`, which prices the exact
+checked request without approving spending or submitting a run. Follow the
+[member-key guide](https://docs.getmillwork.dev/guides/member-keys#run-with-one-output-check)
+for that workflow. `tools/list` over stdio is the authoritative surface, and
+every tool description states what the tool maps to and whether it writes. No tool ever accepts or returns raw credential
 material. Provider and protected-verifier setup use private browser handoffs;
 the tools return short-lived continuation URLs and opaque operation references,
 never raw keys.
@@ -167,6 +170,8 @@ and its authority contract remain separate. See [provider MCP instructions](http
 Configure an expiring `provider:read` scoped key outside chat using
 `MILLWORK_PROVIDER_API_KEY` and `MILLWORK_PROVIDER_API_URL` (including `/v1`).
 The online check is a dry run. Add `provider:feed` only for deliberate writes.
+A feed-source change also needs the current `feed_etag` from
+`provider_workspace`, sent as `if_match`.
 Withdrawal, feed-source changes, and material changes to approved routes require
 an existing server-held, one-use human approval bound to the exact key and request.
 Host confirmation is never approval. Writes make one attempt; inspect current

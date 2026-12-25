@@ -25,6 +25,7 @@ export interface RequestOptions {
     query?: Record<string, string | number | undefined>;
     body?: unknown;
     idempotencyKey?: string;
+    customerAction?: true;
 }
 export type RequestRetryBoundary = "safe_read" | "same_key_mutation" | "single_attempt_mutation";
 /**
@@ -40,6 +41,7 @@ export declare class SolverBackendClient {
     private readonly retryBackoffMs;
     private readonly fetchImpl;
     constructor(opts: SolverBackendOptions);
+    get usesMemberKey(): boolean;
     request<T>(opts: RequestOptions): Promise<T>;
     private delay;
     private toApiError;

@@ -1,4 +1,4 @@
-import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, inventoryRunConsent, settledReceiptCharge, MANAGED_POOL_QUOTE_REQUIRED, managedPoolQuoteRequiredDocument, TestedByokPrecheckError, } from "#solver-run-admission";
+import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, namedVerifierQuoteInput, checkedNamedVerifierQuote, requireCurrentNamedVerifierApproval, inventoryRunConsent, settledReceiptCharge, MANAGED_POOL_QUOTE_REQUIRED, managedPoolQuoteRequiredDocument, TestedByokPrecheckError, } from "#solver-run-admission";
 import { resolveRunAuthorizationBoundary, unsupportedRunBoundaryReport, } from "#solver-run-authorization-boundary";
 import { SolverApiError } from "./errors.js";
 const AUTHORITATIVE_NO_ACCEPT_PROBLEMS = new Set([
@@ -144,6 +144,20 @@ export function deriveRunAdmissionFacts(input) {
         },
     };
 }
+function namedVerifierAdmissionFacts(account, armId, request, quote) {
+    const accountId = nonEmptyString(account.tenant_id);
+    if (!accountId)
+        throw new TestedByokPrecheckError("quote_unavailable", "Could not identify the member key's account.");
+    const sdkRequest = request;
+    const fee = checkedNamedVerifierQuote(sdkRequest, quote);
+    const preview = previewRunRequest({ account_id: accountId, request: sdkRequest, arm_id: armId,
+        provider_id: quote.identity.source_id, access_lane: "byok", platform_fee_usd: fee });
+    return { preview, costReview: { arm_id: armId, source_id: quote.identity.source_id,
+            model_key: quote.identity.served_variant_id, model_deployment_id: quote.model_deployment_id,
+            access_lane: "byok", platform_fee_usd: fee, model_budget_usd: quote.provider_usage_budget_usd,
+            combined_allowance_usd: preview.declared_maximum_usd, tested_byok_quote: quote,
+            spending_authority: "The signed quote binds the price. Host approval is required for this exact checked run." } };
+}
 function isAuthoritativeRefusal(error) {
     if (!(error instanceof SolverApiError))
         return false;
@@ -194,14 +208,24 @@ export async function submitWithRunAdmission(input) {
             },
         });
     }
+    const memberQuoteInput = input.backend.usesMemberKey || input.request.tested_byok?.approval_token !== undefined
+        ? namedVerifierQuoteInput(input.request, input.replayKey) : undefined;
+    if (memberQuoteInput && !input.request.tested_byok?.approval_token) {
+        throw new TestedByokPrecheckError("quote_unavailable", "Get a signed member quote for the exact checked request and execution_idempotency_key, then include its original approval_token.");
+    }
     const [account, arm] = await Promise.all([
         input.backend.request({ method: "GET", path: "account" }),
-        input.backend.request({ method: "GET", path: `arms/${encodeURIComponent(armId)}` }),
+        memberQuoteInput ? Promise.resolve(null) : input.backend.request({ method: "GET", path: `arms/${encodeURIComponent(armId)}` }),
     ]);
-    const catalog = input.request.review_composer || arm.route_authority_id
+    const catalog = !arm || input.request.review_composer || arm.route_authority_id
         ? { models: [] } : await input.backend.request({ method: "GET", path: "model-catalog" });
     const admission = new RunAdmissionStore({ boundary: resolution.boundary });
-    const originalFacts = deriveRunAdmissionFacts({ account, arm, catalog, request: input.request });
+    const namedQuote = memberQuoteInput
+        ? await input.backend.request({
+            method: "POST", path: "model-catalog/quote", body: memberQuoteInput,
+        }) : undefined;
+    const originalFacts = namedQuote ? namedVerifierAdmissionFacts(account, armId, input.request, namedQuote)
+        : deriveRunAdmissionFacts({ account, arm: arm, catalog, request: input.request });
     const recovered = await admission.recoverAccepted({ context: {
             account_id: originalFacts.preview.account_id, request: input.request,
             arm_id: originalFacts.preview.arm_id, provider_id: originalFacts.preview.provider_id,
@@ -221,13 +245,13 @@ export async function submitWithRunAdmission(input) {
     let request = input.request;
     let quote;
     let inventoryQuote;
-    const model = modelForArm(catalog, arm);
-    if (!recovered) {
+    const model = arm ? modelForArm(catalog, arm) : undefined;
+    if (!recovered && arm) {
         if (arm.route_authority_id) {
             if (!request.byok_inventory || !arm.route_authority)
                 throw new TestedByokPrecheckError("quote_unavailable", "Supply the original reviewed execute plan and inventory quote for this exact saved permission; no automatic plan or paid run was started.");
             inventoryQuote = await input.backend.request({ method: "POST",
-                path: "model-inventory/quote", body: { authority_id: request.byok_inventory.authority_id,
+                path: "model-inventory/quote", customerAction: true, body: { authority_id: request.byok_inventory.authority_id,
                     plan_token: request.byok_inventory.plan_token, plan_digest: request.byok_inventory.plan_digest,
                     original_inputs: request.byok_inventory.original_inputs,
                     provider_usage_budget_usd: request.byok_inventory.provider_usage_budget_usd } });
@@ -256,7 +280,9 @@ export async function submitWithRunAdmission(input) {
         }
     }
     const precheckFunding = () => {
-        if (inventoryQuote && arm.route_authority) {
+        if (namedQuote)
+            requireCurrentNamedVerifierApproval(request.tested_byok);
+        if (inventoryQuote && arm?.route_authority) {
             inventoryRunConsent(request, arm.route_authority, inventoryQuote);
             assertTestedByokFunding(account, inventoryQuote.millwork_fee_usd);
         }
@@ -265,7 +291,7 @@ export async function submitWithRunAdmission(input) {
             assertTestedByokFunding(account, quote.millwork_fee_usd);
         }
     };
-    const facts = deriveRunAdmissionFacts({ account, arm, catalog, request });
+    const facts = namedQuote ? originalFacts : deriveRunAdmissionFacts({ account, arm: arm, catalog, request });
     const preview = recovered?.preview ?? facts.preview;
     const costReview = recovered ? { ...facts.costReview, platform_fee_usd: preview.platform_fee_usd,
         combined_allowance_usd: preview.declared_maximum_usd } : facts.costReview;
@@ -383,6 +409,7 @@ export async function submitWithRunAdmission(input) {
             path: "executions",
             body: request,
             idempotencyKey: input.replayKey,
+            customerAction: request.byok_inventory ? true : undefined,
         });
     }
     catch (error) {

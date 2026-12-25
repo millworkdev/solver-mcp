@@ -6,7 +6,8 @@ import { RunAdmissionActionRequired } from "./executionAdmission.js";
 import { TestedByokPrecheckError, testedByokPrecheckDocument } from "#solver-run-admission";
 import { SolverBackendClient } from "./httpClient.js";
 import { ToolInputError } from "./toolDefinition.js";
-import { allTools, toolsByName } from "./tools/registry.js";
+import { toolsByName } from "./tools/registry.js";
+import { submitTool } from "./tools/executions.js";
 const packageMetadata = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 if (typeof packageMetadata.version !== "string" || packageMetadata.version.length === 0) {
     throw new Error("@millwork/solver-mcp package version is missing");
@@ -32,12 +33,69 @@ export const MILLWORK_WORKFLOW_INSTRUCTIONS = [
     // This guidance is shipped with the public verifier tools.
     "To attach an output check, use solver_list_verifiers, solver_show_verifier, solver_connect_verifier, and solver_test_verifier. If the list is empty, follow its typed scaffold_output_check next action using the installed CLI. solver_connect_verifier registers a credential-less https endpoint (access=public) or a protected endpoint shell (access=managed). For managed access, call solver_start_verifier_connection, give continue_url only to the intended person, then use solver_inspect_verifier_connection and solver_continue_verifier_connection with the same operation key; solver_disconnect_verifier_connection needs separate host confirmation and confirm_disconnect=true, and stops Millwork use without revoking the endpoint key. Never ask the user to paste an adapter secret or account key into chat or a tool call. A failed contract is never ready. Connecting a check is not approval to run a task. Omit verifier_id on solver_submit only for the built-in output-presence baseline, which is not semantic verification. Protected adapter-key entry stays on Millwork's private browser page; the tools carry only opaque lifecycle references.",
 ].join("\n\n");
+export const namedVerifierQuoteTool = {
+    name: "solver_quote",
+    description: "Quote the exact sandbox task, saved model, and assigned output check using a member key. "
+        + "Use the same request and execution idempotency key at submission and preserve the signed approval token. "
+        + "A quote does not approve spending or submit a run.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+        type: "object",
+        required: ["request", "execution_idempotency_key"],
+        additionalProperties: false,
+        properties: {
+            request: { type: "object", description: "The exact live sandbox run request. Omit tested_byok when quoting." },
+            execution_idempotency_key: { type: "string", minLength: 1, maxLength: 200 },
+        },
+    },
+    async handler(args, context) {
+        if (Object.keys(args).length !== 2 || !args.request || typeof args.request !== "object"
+            || Array.isArray(args.request) || typeof args.execution_idempotency_key !== "string"
+            || !args.execution_idempotency_key.trim() || args.execution_idempotency_key.length > 200) {
+            throw new ToolInputError("Pass the checked sandbox request and its original execution_idempotency_key.");
+        }
+        return context.backend.request({ method: "POST", path: "model-catalog/quote",
+            body: { request: args.request, execution_idempotency_key: args.execution_idempotency_key } });
+    },
+};
+const testedApprovalSchema = submitTool.inputSchema.properties?.tested_byok;
+// Keep the workspace submit schema stable. The member server adds the signed
+// quote approval to the existing submit handler for its scoped credential.
+export const memberSubmitTool = {
+    ...submitTool,
+    inputSchema: {
+        ...submitTool.inputSchema,
+        properties: {
+            ...submitTool.inputSchema.properties,
+            tested_byok: {
+                ...testedApprovalSchema,
+                required: [...(testedApprovalSchema.required ?? []), "approval_token"],
+                properties: {
+                    ...testedApprovalSchema.properties,
+                    approval_token: { type: "string", pattern: "^[0-9]{13}\\.[a-f0-9]{64}$",
+                        description: "The original server quote token for this exact member-key request and replay key." },
+                },
+            },
+        },
+    },
+};
+const MEMBER_KEY_WORKFLOW_INSTRUCTIONS = [
+    "Use the configured member key for the exact saved model and output check assigned to it.",
+    `Send the exact live sandbox request and its execution idempotency key to ${namedVerifierQuoteTool.name}. ` +
+        "Preserve the signed quote, present its price, and pass the approval token and the same request key to solver_submit. " +
+        "Only the host can authorize spending. If it asks for approval, give the document and file to the host administrator and retry the same request and key after approval.",
+    "Use solver_status, solver_result and solver_receipt for the accepted execution. The key can read a retained answer only for a run it submitted and only if granted answer access.",
+].join("\n\n");
 export function buildSolverMcpServer(backendOptions, serverOptions = {}) {
     const backend = new SolverBackendClient(backendOptions);
     const refuseBaselineSubmit = serverOptions.refuseBaselineSubmit === true;
-    const server = new Server({ name: "@millwork/solver-mcp", version: MCP_SERVER_VERSION }, { capabilities: { tools: {} }, instructions: MILLWORK_WORKFLOW_INSTRUCTIONS });
+    const selectedTools = backend.usesMemberKey
+        ? new Map(toolsByName).set(namedVerifierQuoteTool.name, namedVerifierQuoteTool).set(memberSubmitTool.name, memberSubmitTool)
+        : toolsByName;
+    const instructions = backend.usesMemberKey ? MEMBER_KEY_WORKFLOW_INSTRUCTIONS : MILLWORK_WORKFLOW_INSTRUCTIONS;
+    const server = new Server({ name: "@millwork/solver-mcp", version: MCP_SERVER_VERSION }, { capabilities: { tools: {} }, instructions });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
-        tools: allTools.map((tool) => ({
+        tools: [...selectedTools.values()].map((tool) => ({
             name: tool.name,
             description: tool.description,
             inputSchema: tool.inputSchema,
@@ -45,7 +103,7 @@ export function buildSolverMcpServer(backendOptions, serverOptions = {}) {
         })),
     }));
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
-        const tool = toolsByName.get(request.params.name);
+        const tool = selectedTools.get(request.params.name);
         if (tool === undefined) {
             throw new McpError(ErrorCode.MethodNotFound, `Unknown tool "${request.params.name}".`);
         }

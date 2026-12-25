@@ -21,7 +21,7 @@ const exposure = nullable(closed({
 }));
 const suspension = nullable({ anyOf: [
         closed({ by: { const: "operator" }, reason: { const: "operator_suspended" } }),
-        closed({ by: { const: "system" }, reason: { enum: ["absent_from_feed", "not_ready", "claim_expired", "t2_expired", "domain_expired", "drift"] } }),
+        closed({ by: { const: "system" }, reason: { enum: ["absent_from_feed", "not_ready", "claim_expired", "t2_expired", "domain_expired", "drift", "provider_admission_ended"] } }),
     ] });
 const routeProperties = {
     route_id: PROVIDER_MCP_ROUTE_ID_SCHEMA, route_id_trust: { const: "untrusted_provider_input" },

@@ -16,7 +16,7 @@ export type ModelLifecycle = "preview" | "active" | "deprecated" | "retired";
 /** Present on a deployment-bound model arm only when its route is not plainly available. */
 export interface RouteAvailability {
     status: "suspended" | "expired" | "retired" | "quarantined" | "deprecated";
-    reason: "operator_suspended" | "absent_from_feed" | "not_ready" | "claim_expired" | "t2_expired" | "domain_expired" | "drift" | "provider_deprecated";
+    reason: "operator_suspended" | "absent_from_feed" | "not_ready" | "claim_expired" | "t2_expired" | "domain_expired" | "drift" | "provider_admission_ended" | "provider_deprecated";
     since: string;
     /** The provider-declared deprecation date; null for every other status. */
     until: string | null;
@@ -52,6 +52,7 @@ export interface ExecutionRequest {
         model_deployment_id: string;
         provider_usage_budget_usd: number;
         price_approval_sha256: string;
+        approval_token?: string;
     };
     review_composer?: {
         version: "v1";
@@ -137,6 +138,12 @@ export type LifecycleState = "accepted" | "queued" | "running" | "progress" | "c
 export interface Execution {
     execution_id: string;
     status: LifecycleState;
+    provider_key_recovery?: {
+        state: "waiting_for_provider_key" | "waiting_for_price_approval";
+        next_action: "replace_provider_key" | "approve_provider_price";
+        connection_id: string;
+        expires_at: string;
+    };
     decision_packet?: {
         version: "v1";
         verdict: "pass" | "block" | "no_verdict";

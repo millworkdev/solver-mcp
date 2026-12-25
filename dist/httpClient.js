@@ -37,6 +37,9 @@ export class SolverBackendClient {
         this.retryBackoffMs = opts.retryBackoffMs ?? 500;
         this.fetchImpl = opts.fetchImpl ?? fetch;
     }
+    get usesMemberKey() {
+        return this.apiKey.startsWith("solverapi_member_");
+    }
     async request(opts) {
         const url = buildUrl(this.baseUrl, opts.path, opts.query);
         const retryBoundary = classifyRequestRetryBoundary(opts);
@@ -53,6 +56,8 @@ export class SolverBackendClient {
             headers["content-type"] = "application/json";
         if (opts.idempotencyKey !== undefined)
             headers["idempotency-key"] = opts.idempotencyKey;
+        if (opts.customerAction)
+            headers["x-millwork-customer-action"] = "1";
         const frozenHeaders = Object.freeze({ ...headers });
         let attempt = 0;
         for (;;) {

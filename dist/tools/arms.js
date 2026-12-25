@@ -149,6 +149,7 @@ export const enableModelArmTool = {
             path: "arms",
             body: { kind: "model", ...registration },
             idempotencyKey: idempotency_key,
+            customerAction: hasAuthority ? true : undefined,
         });
     },
 };

@@ -49,8 +49,8 @@ export const providerTools = [
         outputSchema: PROVIDER_MCP_LIFECYCLE_SCHEMA,
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
     { name: "provider_configure_feed_source", description: "Change the feed source once with provider:feed and an existing exact provider_write approval_id. Omitted enabled or interval fields preserve the server's stored values. This does not pull the feed or call a model. Host confirmation is never approval; do not retry an uncertain outcome.",
-        inputSchema: { type: "object", additionalProperties: false, required: ["feed_url", "approval_id"],
-            properties: { feed_url: { type: "string", minLength: 1, maxLength: 512 }, enabled: { type: "boolean" },
+        inputSchema: { type: "object", additionalProperties: false, required: ["feed_url", "approval_id", "if_match"],
+            properties: { if_match: { type: "string", minLength: 1, maxLength: 200 }, feed_url: { type: "string", minLength: 1, maxLength: 512 }, enabled: { type: "boolean" },
                 pull_interval_seconds: { type: "integer", minimum: 900, maximum: 86400 }, approval_id: approvalReference } },
         outputSchema: PROVIDER_MCP_FEED_SOURCE_SCHEMA,
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
@@ -114,7 +114,7 @@ export function buildProviderMcpServer(options) {
                 case "provider_configure_feed_source":
                     result = providerFeedSourceStatus(await client.configureFeedSource({ feed_url: args.feed_url,
                         ...(args.enabled === undefined ? {} : { enabled: args.enabled }),
-                        ...(args.pull_interval_seconds === undefined ? {} : { pull_interval_seconds: args.pull_interval_seconds }) }, args.approval_id));
+                        ...(args.pull_interval_seconds === undefined ? {} : { pull_interval_seconds: args.pull_interval_seconds }) }, args.approval_id, args.if_match));
                     break;
             }
             if (!validatedToolOutputs.get(tool.name)(result))

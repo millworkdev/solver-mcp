@@ -160,7 +160,8 @@ export const submitTool = {
 export const statusTool = {
     name: "solver_status",
     description: "Read a run's progress or final outcome (GET /v1/executions/{id}). " +
-        "Queued or running is not a failure; continue polling until the run reaches a terminal state.",
+        "Follow provider_key_recovery.next_action when the run is paused, then check the same execution again. " +
+        "Poll queued or running work without a recovery action until it reaches a terminal state.",
     inputSchema: {
         type: "object",
         required: ["execution_id"],
@@ -172,6 +173,8 @@ export const statusTool = {
             method: "GET",
             path: `executions/${encodeURIComponent(String(args.execution_id))}`,
         });
+        if (outcome.provider_key_recovery)
+            return withCheckPresentation(outcome);
         return withCheckPresentationFromReceipt(outcome, () => context.backend.request({
             method: "GET",
             path: `receipts/${encodeURIComponent(String(args.execution_id))}`,

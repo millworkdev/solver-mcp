@@ -17,7 +17,7 @@ export declare function presentRecordedCheck(recorded: unknown): CheckPresentati
 /**
  * Attach check_presentation when a recorded_check fact exists. Absence is
  * not pending, baseline, or unavailable. baselineSelected covers a submit
- * that omitted verifier_id before any recorded_check event exists.
+ * that runs only the baseline before any recorded_check event exists.
  */
 export declare function withCheckPresentation(payload: unknown, options?: {
     baselineSelected?: boolean;

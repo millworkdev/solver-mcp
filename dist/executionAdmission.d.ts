@@ -3,6 +3,7 @@ import type { SolverBackendClient } from "./httpClient.js";
 import type { Execution, ExecutionRequest } from "./types.js";
 interface AccountProjection {
     tenant_id?: unknown;
+    managed_pool_quote_required?: unknown;
     balance?: {
         balance_usd?: unknown;
     } | null;
@@ -40,7 +41,14 @@ export declare function submitWithRunAdmission(input: {
     backend: SolverBackendClient;
     request: ExecutionRequest;
     replayKey: string;
-}): Promise<Execution>;
+    /** Run only the built-in check, although the organization may have saved one. */
+    basicCheck?: boolean;
+    /** The host's option to refuse a run that has no check of its own. */
+    refuseBasicCheck?: boolean;
+}): Promise<{
+    execution: Execution;
+    basicCheck: boolean;
+}>;
 export declare function settleRunAdmissionFromReceipt(input: {
     executionId: string;
     receipt: unknown;

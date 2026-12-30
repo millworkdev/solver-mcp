@@ -18,8 +18,8 @@ export interface JsonSchema {
 export interface ToolContext {
     backend: SolverBackendClient;
     /**
-     * J-D2 server option, off by default. When true, solver_submit without a
-     * verifier_id is refused locally instead of running the output-presence baseline.
+     * J-D2 server option, off by default. When true, solver_submit is
+     * refused when neither the call nor the organization names an output check.
      */
     refuseBaselineSubmit?: boolean;
 }

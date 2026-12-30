@@ -1,6 +1,8 @@
-import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, namedVerifierQuoteInput, checkedNamedVerifierQuote, requireCurrentNamedVerifierApproval, inventoryRunConsent, settledReceiptCharge, MANAGED_POOL_QUOTE_REQUIRED, managedPoolQuoteRequiredDocument, TestedByokPrecheckError, } from "#solver-run-admission";
+import { hostOneRunApprovalRequest, previewRunRequest, readHostOneRunApproval, RunAdmissionError, RunAdmissionStore, assertTestedByokFunding, testedByokRunConsent, namedVerifierQuoteInput, checkedNamedVerifierQuote, requireCurrentNamedVerifierApproval, inventoryRunConsent, settledReceiptCharge, MANAGED_POOL_QUOTE_REQUIRED, managedPoolQuoteRequiredDocument, TestedByokPrecheckError, checkUnavailableDocument, runCheckFields, settleRunCheck, replayWindowClosedDocument, } from "#solver-run-admission";
 import { resolveRunAuthorizationBoundary, unsupportedRunBoundaryReport, } from "#solver-run-authorization-boundary";
 import { SolverApiError } from "./errors.js";
+import { BASELINE_REFUSAL_MESSAGE } from "./recordedCheckPresentation.js";
+import { ToolInputError } from "./toolDefinition.js";
 const AUTHORITATIVE_NO_ACCEPT_PROBLEMS = new Set([
     "validation_failed",
     "echo_mode_mismatch",
@@ -180,6 +182,23 @@ function recoveryDocument(input) {
         },
     };
 }
+/** Settles the one check this run sends, or stops before it is submitted. */
+async function settleSubmittedCheck(input) {
+    const check = await settleRunCheck({ verifier_id: input.request.verifier_id, verifier_hash: input.request.verifier_hash, basic: input.basicCheck,
+        data_classes: input.request.policy.data_classes }, {
+        saved: () => input.backend.request({ method: "GET", path: "check-selection" }),
+        check: id => input.backend.request({ method: "GET", path: `verifiers/${encodeURIComponent(id)}` }),
+    }, input.recorded);
+    const basicOption = "basic_check: true";
+    if (check.source === "blocked")
+        throw new RunAdmissionActionRequired(checkUnavailableDocument(check, basicOption));
+    if (check.source !== "basic" && !input.supportsOwnCheck) {
+        throw new RunAdmissionActionRequired(checkUnavailableDocument({ verifier_id: check.verifier_id, reason: "not_supported_for_route" }, basicOption));
+    }
+    if (check.source === "basic" && input.refuseBasicCheck)
+        throw new ToolInputError(BASELINE_REFUSAL_MESSAGE);
+    return check;
+}
 export async function submitWithRunAdmission(input) {
     // The trust boundary is resolved before even pricing reads leave the
     // process. Launch environment and tool arguments cannot name authority.
@@ -213,39 +232,63 @@ export async function submitWithRunAdmission(input) {
     if (memberQuoteInput && !input.request.tested_byok?.approval_token) {
         throw new TestedByokPrecheckError("quote_unavailable", "Get a signed member quote for the exact checked request and execution_idempotency_key, then include its original approval_token.");
     }
+    const admission = new RunAdmissionStore({ boundary: resolution.boundary });
+    const recorded = await admission.recordedRun(input.replayKey);
+    if (recorded?.replay_window_closed)
+        throw new RunAdmissionActionRequired(replayWindowClosedDocument(input.replayKey));
+    if (recorded?.terms) {
+        // Rebuilt from the settings recorded with the run, so a changed model or
+        // price cannot hide it. Its hash still refuses a different request.
+        const { terms } = recorded;
+        const recordedCheck = memberQuoteInput || input.request.review_composer ? undefined
+            : await settleSubmittedCheck({ ...input, supportsOwnCheck: true, recorded: recorded.check });
+        const request = { ...input.request, ...(recordedCheck ? runCheckFields(recordedCheck) : {}),
+            ...(terms.tested_byok && !input.request.tested_byok ? { tested_byok: terms.tested_byok } : {}) };
+        // A retry that may still be sent must come from the account of the original.
+        const accountId = recorded.execution_id ? terms.account_id
+            : nonEmptyString((await input.backend.request({ method: "GET", path: "account" })).tenant_id) ?? "";
+        const recoveredRun = await admission.recoverAccepted({ context: { account_id: accountId,
+                request: request, arm_id: armId, provider_id: terms.provider_id,
+                access_lane: terms.access_lane, platform_fee_usd: null }, replayKey: input.replayKey, recoverUncertain: true });
+        if (recoveredRun) {
+            return completeAdmittedRun({ ...input, ...recoveredRun, admission, request, basicCheck: recordedCheck?.source === "basic" });
+        }
+    }
     const [account, arm] = await Promise.all([
         input.backend.request({ method: "GET", path: "account" }),
         memberQuoteInput ? Promise.resolve(null) : input.backend.request({ method: "GET", path: `arms/${encodeURIComponent(armId)}` }),
     ]);
     const catalog = !arm || input.request.review_composer || arm.route_authority_id
         ? { models: [] } : await input.backend.request({ method: "GET", path: "model-catalog" });
-    const admission = new RunAdmissionStore({ boundary: resolution.boundary });
+    const model = arm ? modelForArm(catalog, arm) : undefined;
+    // Review Composer and member keys carry their own checks and never read the
+    // saved one.
+    let check;
+    if (arm && !input.request.review_composer) {
+        // Only a new run stops here. One that was already submitted stays recoverable.
+        if (!recorded && account.managed_pool_quote_required === true && model?.connection?.access_lane === "millwork_pool") {
+            throw new RunAdmissionActionRequired(managedPoolQuoteRequiredDocument());
+        }
+        check = await settleSubmittedCheck({ ...input, supportsOwnCheck: !arm.route_authority_id, recorded: recorded?.check });
+    }
+    let request = { ...input.request, ...(check ? runCheckFields(check) : {}) };
+    const basicCheck = check?.source === "basic";
     const namedQuote = memberQuoteInput
         ? await input.backend.request({
             method: "POST", path: "model-catalog/quote", body: memberQuoteInput,
         }) : undefined;
-    const originalFacts = namedQuote ? namedVerifierAdmissionFacts(account, armId, input.request, namedQuote)
-        : deriveRunAdmissionFacts({ account, arm: arm, catalog, request: input.request });
+    const originalFacts = namedQuote ? namedVerifierAdmissionFacts(account, armId, request, namedQuote)
+        : deriveRunAdmissionFacts({ account, arm: arm, catalog, request });
     const recovered = await admission.recoverAccepted({ context: {
-            account_id: originalFacts.preview.account_id, request: input.request,
+            account_id: originalFacts.preview.account_id, request: request,
             arm_id: originalFacts.preview.arm_id, provider_id: originalFacts.preview.provider_id,
             access_lane: originalFacts.preview.access_lane, platform_fee_usd: originalFacts.preview.platform_fee_usd,
         }, replayKey: input.replayKey, recoverUncertain: true });
     if (recovered?.grant.execution_id) {
-        try {
-            return await input.backend.request({ method: "GET",
-                path: `executions/${encodeURIComponent(recovered.grant.execution_id)}` });
-        }
-        catch {
-            throw new RunAdmissionActionRequired(recoveryDocument({ preview: recovered.preview,
-                replayKey: input.replayKey, grant: recovered.grant,
-                detail: "The admitted execution could not be inspected. Its outcome is unknown; no new run was authorized." }));
-        }
+        return completeAdmittedRun({ ...input, ...recovered, admission, request, basicCheck });
     }
-    let request = input.request;
     let quote;
     let inventoryQuote;
-    const model = arm ? modelForArm(catalog, arm) : undefined;
     if (!recovered && arm) {
         if (arm.route_authority_id) {
             if (!request.byok_inventory || !arm.route_authority)
@@ -267,7 +310,9 @@ export async function submitWithRunAdmission(input) {
             const deploymentId = nonEmptyString(model.deployment?.model_deployment_id);
             quote = await input.backend.request({
                 method: "POST", path: "model-catalog/quote", body: { model_deployment_id: deploymentId,
-                    provider_usage_budget_usd: request.policy.budget.max_cost_usd }
+                    provider_usage_budget_usd: request.policy.budget.max_cost_usd,
+                    ...(request.verifier_id && request.verifier_hash
+                        ? { verifier_id: request.verifier_id, verifier_hash: request.verifier_hash } : {}) }
             });
             const currentConsent = testedByokRunConsent({ ...request, tested_byok: undefined }, deploymentId, quote);
             request = { ...request, tested_byok: input.request.tested_byok ?? currentConsent };
@@ -295,6 +340,8 @@ export async function submitWithRunAdmission(input) {
     const preview = recovered?.preview ?? facts.preview;
     const costReview = recovered ? { ...facts.costReview, platform_fee_usd: preview.platform_fee_usd,
         combined_allowance_usd: preview.declared_maximum_usd } : facts.costReview;
+    if (check)
+        costReview.check = check;
     if (inventoryQuote) {
         costReview.byok_inventory_quote = inventoryQuote;
         costReview.spending_authority = "The original task plan, route permission and quote remain bound to this request. Host run approval is required.";
@@ -356,9 +403,10 @@ export async function submitWithRunAdmission(input) {
                 replay_key: input.replayKey,
                 submission_intent: "recover_same_run",
                 host_approval: hostOneRunApprovalRequest(resolution.boundary, preview, input.replayKey),
+                ...(check ? { retry_check_arguments: basicCheck ? { basic_check: true } : runCheckFields(check) } : {}),
                 next_action: {
                     type: "obtain_host_one_run_approval",
-                    detail: "Ask the host administrator to create host_approval.approval_file using host_approval.document, then call solver_submit with the same request and idempotency_key, including request_preview.tested_byok or request_preview.byok_inventory when present so the original task plan and exact approved price stay bound.",
+                    detail: "Ask the host administrator to create host_approval.approval_file using host_approval.document, then call solver_submit with the same request and idempotency_key, including request_preview.tested_byok or request_preview.byok_inventory when present so the original task plan and exact approved price stay bound. Add retry_check_arguments so the approved output check stays the same even if the saved check changes.",
                 },
             });
         }
@@ -386,12 +434,17 @@ export async function submitWithRunAdmission(input) {
             });
         }
     }
+    return completeAdmittedRun({ ...input, admission, grant, preview, request, basicCheck });
+}
+/** Sends an admitted run once, or reads the one it already became. */
+async function completeAdmittedRun(input) {
+    const { admission, grant, preview, request, basicCheck } = input;
     if (grant.action === "inspect" && grant.execution_id) {
         try {
-            return await input.backend.request({
-                method: "GET",
-                path: `executions/${encodeURIComponent(grant.execution_id)}`,
-            });
+            return { basicCheck, execution: await input.backend.request({
+                    method: "GET",
+                    path: `executions/${encodeURIComponent(grant.execution_id)}`,
+                }) };
         }
         catch {
             throw new RunAdmissionActionRequired(recoveryDocument({
@@ -439,7 +492,7 @@ export async function submitWithRunAdmission(input) {
             detail: "The backend accepted the run, but the local recovery record could not be confirmed. Recover this exact execution; do not start another run.",
         }));
     }
-    return execution;
+    return { basicCheck, execution };
 }
 export async function settleRunAdmissionFromReceipt(input) {
     // An inventory receipt may retain full exposure while known totals remain zero.

@@ -15,7 +15,7 @@ Required environment:
 Optional environment:
   SOLVERAPI_MAX_RETRIES              Network/5xx retry count (default: 2)
   SOLVERAPI_RETRY_BACKOFF_MS         Retry backoff base in milliseconds (default: 500)
-  SOLVERAPI_REFUSE_BASELINE_SUBMIT   When 1 or true, a live solver_submit without verifier_id is refused (default: off)
+  SOLVERAPI_REFUSE_BASELINE_SUBMIT   When 1 or true, a live solver_submit that would run only the basic check is refused (default: off)
 
 Paid-run authorization:
   Live solver_submit uses the fixed host-attested boundary at /etc/millwork/run-authorization-boundary.json.

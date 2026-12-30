@@ -28,7 +28,7 @@ export const startSourceHandoffTool = {
         "Give the returned private continue_url to the user to open in their regular browser, where they complete approval or key entry. " +
         "Never ask for a provider credential in chat or a tool call. Browser completion is not the finish: poll this setup next. " +
         "For API key replacement, pass the saved connection ID the user selected as replace_connection_id. The private page verifies and installs the key. " +
-        "For aws_bedrock, api_key is the normal setup method; aws_sts_sigv4 is a separate advanced choice.",
+        "For a new Amazon Bedrock connection, use a Bedrock API key. Connections already using temporary AWS credentials keep that method. Millwork uses the inference profile already saved for the connection.",
     inputSchema: {
         type: "object",
         required: ["source_id", "auth_scheme"],

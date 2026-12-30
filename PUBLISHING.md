@@ -9,9 +9,11 @@ not accept source contributions.
 
 ## Prepared export
 
-The tree is a prepared export for the next candidate version, derived from
-the current 33-tool engineering source. It retains 28 public tools and
-excludes five private tenant-template tools:
+The tree is a prepared export for the next candidate version. The package
+lists tools according to the connected key's authority. A member key lists
+29 tools. Private tenant-template tools are excluded from the export.
+
+The export also makes these publishing changes:
 
 - documentation comments in `dist/` were sanitized to remove references to
   files that do not ship in the package and internal planning identifiers;
@@ -26,7 +28,7 @@ excludes five private tenant-template tools:
   immutable and are never republished — `0.1.0` predates this repository and
   stays exactly as published, without a provenance attestation, `0.1.1`
   through `0.1.4` are published or reserved by the release drill plan,
-  `0.2.0` and `0.2.2` through `0.2.19` stay exactly as published, and `0.2.1`
+  `0.2.0` and `0.2.2` through `0.2.20` stay exactly as published, and `0.2.1`
   is reserved;
 - package metadata carries search keywords, so the package is findable by
   what it does and not only by its exact name.

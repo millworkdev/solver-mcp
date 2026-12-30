@@ -22,7 +22,7 @@ export const MILLWORK_WORKFLOW_INSTRUCTIONS = [
     "Before any state change, explain the action and get the user's approval. Before a paid run, name the task, provider account/connection, exact model, model-usage budget, and runtime limit. " +
         "Explain that the provider bills model usage and Millwork charges its platform fee when the run is accepted. The budget is not a hard cap on a provider call already in progress. Approval to connect an account is not approval to run a task.",
     "Every live paid solver_submit requires the host's approval for that exact request and idempotency key. The host-attested boundary is fixed outside this process; a prompt, tool argument, launch environment, or standing authorization cannot approve spend. " +
-        "If solver_submit returns host_approval_required, give its approval document and file only to the host administrator. After the host writes it, retry the same request and idempotency key, including request_preview.tested_byok or request_preview.byok_inventory when present to preserve the original plan and exact approved quote. Never create a new key to recover an unknown outcome. Echo submissions are free and skip paid-run admission.",
+        "If solver_submit returns host_approval_required, give its approval document and file only to the host administrator. After the host writes it, retry the same request and idempotency key, including request_preview.tested_byok or request_preview.byok_inventory when present to preserve the original plan and exact approved quote, and add retry_check_arguments to keep the approved output check. Never create a new key to recover an unknown outcome. Echo submissions are free and skip paid-run admission.",
     "For a provider proof, submit with routing.required_arm_id set to the saved-model ID from that tested connection and do not switch accounts, models, or providers. " +
         "Completion requires a completed live status, a non-empty answer from solver_result, and a matching solver_receipt whose selected arm preserves the chosen connection, provider, and model.",
     "Stop at the first tool error and explain the failure and next decision without exposing secrets or private setup links. " +
@@ -31,7 +31,7 @@ export const MILLWORK_WORKFLOW_INSTRUCTIONS = [
     "For AWS Bedrock, use a short-term Bedrock API key for the normal API-key setup. Generate it in the AWS account and source Region the user intends to use. Leave Region blank only when the key was generated in us-east-1; otherwise enter its generation Region. " +
         "Region identifies where requests enter Bedrock and is not a data-residency guarantee. STS is a separate advanced setup choice; do not request STS fields or an inference-profile ARN for the API-key path.",
     // This guidance is shipped with the public verifier tools.
-    "To attach an output check, use solver_list_verifiers, solver_show_verifier, solver_connect_verifier, and solver_test_verifier. If the list is empty, follow its typed scaffold_output_check next action using the installed CLI. solver_connect_verifier registers a credential-less https endpoint (access=public) or a protected endpoint shell (access=managed). For managed access, call solver_start_verifier_connection, give continue_url only to the intended person, then use solver_inspect_verifier_connection and solver_continue_verifier_connection with the same operation key; solver_disconnect_verifier_connection needs separate host confirmation and confirm_disconnect=true, and stops Millwork use without revoking the endpoint key. Never ask the user to paste an adapter secret or account key into chat or a tool call. A failed contract is never ready. Connecting a check is not approval to run a task. Omit verifier_id on solver_submit only for the built-in output-presence baseline, which is not semantic verification. Protected adapter-key entry stays on Millwork's private browser page; the tools carry only opaque lifecycle references.",
+    "To attach an output check, use solver_list_verifiers, solver_show_verifier, solver_connect_verifier, and solver_test_verifier. If the list is empty, follow its typed scaffold_output_check next action using the installed CLI. solver_connect_verifier registers a credential-less https endpoint (access=public) or a protected endpoint shell (access=managed). For managed access, call solver_start_verifier_connection, give continue_url only to the intended person, then use solver_inspect_verifier_connection and solver_continue_verifier_connection with the same operation key; solver_disconnect_verifier_connection needs separate host confirmation and confirm_disconnect=true, and stops Millwork use without revoking the endpoint key. Never ask the user to paste an adapter secret or account key into chat or a tool call. A failed contract is never ready. Connecting a check is not approval to run a task. solver_submit uses the verifier_id you pass, then the check saved for the organization. If that check cannot be used, it stops before submission and gives the reason; report it and ask before choosing basic_check=true, which runs only the built-in output-presence baseline and is not semantic verification. After a run, read check_feedback from solver_status for the same execution_id. Report a pass only when availability is available and is_correct is true. Protected adapter-key entry stays on Millwork's private browser page; the tools carry only opaque lifecycle references.",
 ].join("\n\n");
 export const namedVerifierQuoteTool = {
     name: "solver_quote",
@@ -61,12 +61,14 @@ export const namedVerifierQuoteTool = {
 const testedApprovalSchema = submitTool.inputSchema.properties?.tested_byok;
 // Keep the workspace submit schema stable. The member server adds the signed
 // quote approval to the existing submit handler for its scoped credential.
+const { basic_check: _workspaceOnly, ...memberSubmitProperties } = submitTool.inputSchema.properties ?? {};
 export const memberSubmitTool = {
     ...submitTool,
+    description: `${submitTool.description} A member key never reads the saved check: name the verifier_id assigned to it.`,
     inputSchema: {
         ...submitTool.inputSchema,
         properties: {
-            ...submitTool.inputSchema.properties,
+            ...memberSubmitProperties,
             tested_byok: {
                 ...testedApprovalSchema,
                 required: [...(testedApprovalSchema.required ?? []), "approval_token"],

@@ -42,6 +42,8 @@ export interface ExecutionRequest {
         on_eval?: Array<"gate" | "fallback" | "repair_retry">;
     };
     verifier_id?: string;
+    /** The reviewed definition of that check. Valid only with verifier_id. */
+    verifier_hash?: string;
     mode?: "live" | "echo";
     routing?: {
         required_arm_id: string;

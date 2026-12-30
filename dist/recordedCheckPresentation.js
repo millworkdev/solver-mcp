@@ -56,7 +56,7 @@ export function presentRecordedCheck(recorded) {
 /**
  * Attach check_presentation when a recorded_check fact exists. Absence is
  * not pending, baseline, or unavailable. baselineSelected covers a submit
- * that omitted verifier_id before any recorded_check event exists.
+ * that runs only the baseline before any recorded_check event exists.
  */
 export function withCheckPresentation(payload, options = {}) {
     if (!isRecord(payload))
@@ -94,4 +94,4 @@ export async function withCheckPresentationFromReceipt(payload, loadReceipt) {
 export const BASELINE_REFUSAL_MESSAGE = "solver_submit: this server refuses the built-in output-presence baseline. " +
     "Connect a customer check with the installed `@millwork/solver` CLI " +
     `(\`${PUBLIC_VERIFIER_CONNECT_COMMAND}\`) ` +
-    "and pass its verifier_id.";
+    "and save it for your organization in Millwork, or pass its verifier_id.";

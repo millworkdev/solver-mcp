@@ -16,7 +16,7 @@ const failures = [];
 // not public here. The allowlist therefore has no .map entries.
 const distFiles = [
   "errors", "executionAdmission", "httpClient", "index", "recordedCheckPresentation", "server", "toolDefinition", "types",
-  "sdk/runAdmission", "sdk/runAuthorizationBoundary", "sdk/types", "sdk/modelInventory",
+  "sdk/checkFeedback", "sdk/checkSelection", "sdk/runAdmission", "sdk/runAuthorizationBoundary", "sdk/types", "sdk/modelInventory",
   "tools/arms", "tools/executions", "tools/modelSources", "tools/proposals",
   "tools/receipts", "tools/registry", "tools/verifiers",
   "providerIndex", "providerServer", "providerProjection", "provider-sdk/errors", "provider-sdk/httpClient",

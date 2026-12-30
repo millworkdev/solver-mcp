@@ -10,13 +10,13 @@ import { assertRequiredPresent, ToolInputError } from "../toolDefinition.js";
 export const proposalsTool = {
     name: "solver_proposals",
     description: "List pending repair proposals, or inspect one when proposal_id is set " +
-        "(GET /v1/proposals[/{id}]).",
+        "(GET /v1/proposals[/{id}]). content_removed means retention removed the diff and evidence; do not reconstruct it.",
     inputSchema: {
         type: "object",
         properties: {
             proposal_id: {
                 type: "string",
-                description: "If set, returns one Proposal with its diff + verifier_evidence. If omitted, lists.",
+                description: "If set, returns one Proposal with available diff and verifier evidence. content_removed marks unavailable content. If omitted, lists.",
             },
             status: { enum: ["pending", "approved", "rejected", "expired"] },
             arm_id: { type: "string" },
@@ -48,7 +48,8 @@ export const proposalsTool = {
 export const reviewProposalTool = {
     name: "solver_review_proposal",
     description: "Approve or reject a repair proposal (POST /v1/proposals/{id}/approve|reject); " +
-        "the decision parameter selects which.",
+        "the decision parameter selects which. Approval refuses a changed skill baseline with 409 invalid_state " +
+        "and reason proposal_baseline_changed; nothing changes and the proposal can still be rejected.",
     inputSchema: {
         type: "object",
         required: ["proposal_id", "decision"],
@@ -68,7 +69,7 @@ export const reviewProposalTool = {
         return context.backend.request({
             method: "POST",
             path: `proposals/${proposalId}/${decision}`,
-            body: decision === "reject" && args.reason !== undefined ? { reason: args.reason } : undefined,
+            body: decision === "reject" ? (args.reason === undefined ? {} : { reason: args.reason }) : undefined,
         });
     },
 };

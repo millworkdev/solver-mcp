@@ -51,6 +51,21 @@ revoke the key at the endpoint. Pass the returned `verifier_id` into
 `solver_submit` only after choosing the check. Connecting a check is not
 approval to run a task.
 
+With an organization key, a live `solver_submit` call without `verifier_id` uses
+the check saved for your organization, and the approval names it. If that check
+cannot be used, the tool stops before submission and gives the reason. If none
+is saved, only the basic check runs: it confirms that output is present, not
+that it is correct. Pass `basic_check: true` to choose the basic check for one
+live run. A host that sets `SOLVERAPI_REFUSE_BASELINE_SUBMIT` refuses runs that
+have only the basic check, whether you chose it or no check was saved.
+
+An echo submission is a platform test and uses no saved check. A member key
+never reads the saved check and has no `basic_check` input, so name the
+`verifier_id` assigned to it.
+
+`solver_status` returns `check_feedback` for that run. Report a pass only when
+`availability` is `available` and `is_correct` is `true`.
+
 ## Configure stdio
 
 Point the MCP client at the `solver-mcp` binary with no arguments. Supply
@@ -63,7 +78,7 @@ support report.
 | `SOLVERAPI_API_KEY` | yes | Tenant API key held by the server process and sent as bearer authentication. |
 | `SOLVERAPI_BASE_URL` | yes | API base including `/v1`; the production value is `https://api.getmillwork.dev/v1`. |
 | `SOLVERAPI_MAX_RETRIES` | no | Network/5xx retry limit. Default: `2`. It never widens the safe retry boundary. |
-| `SOLVERAPI_REFUSE_BASELINE_SUBMIT` | no | When `1` or `true`, a live `solver_submit` without `verifier_id` is refused. Echo is not refused. Default: off. |
+| `SOLVERAPI_REFUSE_BASELINE_SUBMIT` | no | When `1` or `true`, a live `solver_submit` that would run only the built-in output-presence check is refused. A named or saved output check is accepted. Echo is not refused. Default: off. |
 | `SOLVERAPI_RETRY_BACKOFF_MS` | no | Exponential-backoff base in milliseconds. Default: `500`. |
 
 The transport contract is exact:
@@ -106,8 +121,20 @@ A live `solver_submit` also requires the supported host-isolation profile. The
 host, not the prompt or launch environment, owns the fixed attestation,
 read-only admission ledger, and exact one-run approval channel. The first call
 can return `host_approval_required`; after the host writes the returned approval
-document to the named host-owned file, retry the exact same tool arguments and
-idempotency key. Echo submissions remain free and do not require this approval.
+document to the named host-owned file, retry the same request with the same
+idempotency key and add what the first response returned:
+
+- the fields in `retry_check_arguments`, which keep the approved output check; and
+- `tested_byok` or `byok_inventory` from `request_preview`, when either is
+  there, which keeps the approved plan and price.
+
+Without that returned quote, the retry can ask for a new price that the approval
+does not cover. Echo submissions remain free and do not require this approval.
+
+Live runs by one organization member share that member's monthly allowance,
+whether they use a Millwork model or your own provider account. If a run tool
+returns `managed_pool_capacity_exhausted`, tell the member what the problem
+detail says and ask them to confirm any smaller run.
 
 ## Tool surface
 

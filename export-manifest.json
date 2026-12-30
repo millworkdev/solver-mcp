@@ -9,11 +9,11 @@
     "admit the member managed-access client only in the separate managed server, its bundled SDK modules and the shared host admission module"
   ],
   "aggregate_digest_formula": "sha256 over the sorted lines '<sha256>  ./<path relative to dist>\\n' of every exported file",
-  "file_count": 88,
+  "file_count": 92,
   "files": [
     {
       "path": "dist/errors.d.ts",
-      "sha256": "76ce76c781601c8abe5ba4a938648e8153cfe713a2362d8d04042b4bad95c029"
+      "sha256": "0ce1852a2b8f689b634d52b2923013a399d19b91c79f6ae394c4b88a5faa691d"
     },
     {
       "path": "dist/errors.js",
@@ -21,11 +21,11 @@
     },
     {
       "path": "dist/executionAdmission.d.ts",
-      "sha256": "4d73fde17e60318a0f1811354689d99322c512a38a233e4c31316fd155d799bd"
+      "sha256": "08da0e8c15dbea237415e2f75b71f50e5f9c2633565b6d7eadad7a55c9fd655a"
     },
     {
       "path": "dist/executionAdmission.js",
-      "sha256": "f58e86647b81ae74295ce8e08e453de8d5fdf61cd0b2f27a4e8b71b06d7584c0"
+      "sha256": "4e660fe1df1e6b825502f4d066b8b827169961574673bfca4b2bb46cf3ee92b1"
     },
     {
       "path": "dist/httpClient.d.ts",
@@ -41,7 +41,7 @@
     },
     {
       "path": "dist/index.js",
-      "sha256": "12d66461b9bc35617837529be0856740078dd38cb6daeaa61f4ea11e7d991c33"
+      "sha256": "24c63183bb3322e8bd5c16bb7cf4e2a0f6729e12d58dc8d7ffd851e110e11301"
     },
     {
       "path": "dist/managedAccessPreviewServer.d.ts",
@@ -53,7 +53,7 @@
     },
     {
       "path": "dist/provider-sdk/errors.d.ts",
-      "sha256": "af95dad5a9ca3306d261131d2427a3e7504b5b023ce23bb63e6e8317543fd2b6"
+      "sha256": "ff13ff7f3bc3f23682d10fa200cc5cfcd098005b80b28fe045d4184a708e721b"
     },
     {
       "path": "dist/provider-sdk/errors.js",
@@ -197,7 +197,7 @@
     },
     {
       "path": "dist/providerProjection.d.ts",
-      "sha256": "97f4d7541ccab5cb752dd37048272c370adde53d2350e3a7872c5e37f84c298b"
+      "sha256": "09da81461686de30f57be0ac82a4aeefe6121876e744a2077e7a3e264bcc3658"
     },
     {
       "path": "dist/providerProjection.js",
@@ -213,15 +213,31 @@
     },
     {
       "path": "dist/recordedCheckPresentation.d.ts",
-      "sha256": "968244b4127511c5da887cd837dd588495c54b92a789c412063e9799e55bab90"
+      "sha256": "a9679bcb2fc52cb0253538236dae66f28ea8cf2bdfa4062ff57b0974e104af04"
     },
     {
       "path": "dist/recordedCheckPresentation.js",
-      "sha256": "9a8f3f25ba341e95b39efcc9a74216a6b3ed8205b413e5628fc1c9f985b39a68"
+      "sha256": "ad97cb82371c664ec17cef54d1a2d391781be1faf10418f8e2e0fc17d9b43743"
+    },
+    {
+      "path": "dist/sdk/checkFeedback.d.ts",
+      "sha256": "4b1dd4fd8c2f4f494256d34c2d072d5abd924b556151fbdc62703f30038842c7"
+    },
+    {
+      "path": "dist/sdk/checkFeedback.js",
+      "sha256": "864394060a4aa551be531e9db8e02e0daf6199f8297251dcdaa451bf12e418ef"
+    },
+    {
+      "path": "dist/sdk/checkSelection.d.ts",
+      "sha256": "73693217a5ad475a48c71a2be87b5971077bc171310fdc8debfbfeac497ba0f1"
+    },
+    {
+      "path": "dist/sdk/checkSelection.js",
+      "sha256": "9b03dfbaffd7a462bd6c2c132e6226a49c1f5d8b8fd1b1f034dffdb6d838925f"
     },
     {
       "path": "dist/sdk/errors.d.ts",
-      "sha256": "af95dad5a9ca3306d261131d2427a3e7504b5b023ce23bb63e6e8317543fd2b6"
+      "sha256": "ff13ff7f3bc3f23682d10fa200cc5cfcd098005b80b28fe045d4184a708e721b"
     },
     {
       "path": "dist/sdk/errors.js",
@@ -253,7 +269,7 @@
     },
     {
       "path": "dist/sdk/modelInventory.d.ts",
-      "sha256": "fa53b3184b5fefc058fdc00157cefbf0542e558f872ac094f378432d1e6c66c1"
+      "sha256": "e401e39d2c42c472a3ea7b25514f8643324151c602201b9bbbc985f80c09ad84"
     },
     {
       "path": "dist/sdk/modelInventory.js",
@@ -261,11 +277,11 @@
     },
     {
       "path": "dist/sdk/runAdmission.d.ts",
-      "sha256": "8921407ad2351cdbd8dc8aef7403ddce5cfdbfc42388434e6c9e3b67da00edb4"
+      "sha256": "8e9ea969e9cc44ce390e63483e57a141fd081b9f2a3ea97b0d5c80389bed868f"
     },
     {
       "path": "dist/sdk/runAdmission.js",
-      "sha256": "a51ff07529f523f840640a65ef285f390c5eab434c68ed4979b061a8a8341715"
+      "sha256": "321463fbcdcb81d997e2a931d011d5bc2332e62b17ee3917219eb65946b9df7c"
     },
     {
       "path": "dist/sdk/runAuthorizationBoundary.d.ts",
@@ -277,7 +293,7 @@
     },
     {
       "path": "dist/sdk/types.d.ts",
-      "sha256": "b187123e84f4c481e1957a42ecbe02e045c7328d471487fa750d3777facf436c"
+      "sha256": "79ed90632de3d63bfaa76970b292cc5ecb36871e4cdd0bc19eb18e99d2977bdb"
     },
     {
       "path": "dist/sdk/types.js",
@@ -289,11 +305,11 @@
     },
     {
       "path": "dist/server.js",
-      "sha256": "ef0a3f4298c24e0b87fdd136fdc86d7a58ce8f6e70e258caeb74e8f838496ef6"
+      "sha256": "59ee1674e0d11d54d3ea4911c0b2f85bd25e9d0db0531b1346015217fcfb5b24"
     },
     {
       "path": "dist/toolDefinition.d.ts",
-      "sha256": "cec4707ed101166fba132de6539b844c008a7611412194f975676e5cbb89e71b"
+      "sha256": "388eb9fd7b02cf787b7e90a0e41ef82b759c43e1833f64a0e0c16e898e597a44"
     },
     {
       "path": "dist/toolDefinition.js",
@@ -313,7 +329,7 @@
     },
     {
       "path": "dist/tools/executions.js",
-      "sha256": "43da95a5fac6b4d8abe4daf948ed24921c254d66d92daf016d078d6ef147a919"
+      "sha256": "8fb7f06010d08383ede6a410e0fcc6488b2f9ad39deccee315fbed031cdb9ff1"
     },
     {
       "path": "dist/tools/modelSources.d.ts",
@@ -321,7 +337,7 @@
     },
     {
       "path": "dist/tools/modelSources.js",
-      "sha256": "97259f974c719949ed90a1fb4a7204fa75b0eb8317e13ad9a03e1a61e1120c61"
+      "sha256": "f1e171e812ae75aa9bf4e597a194595a7914ff804577900013c746fcbcf2881c"
     },
     {
       "path": "dist/tools/proposals.d.ts",
@@ -329,7 +345,7 @@
     },
     {
       "path": "dist/tools/proposals.js",
-      "sha256": "8e482951872129f229aeacfd6aaa68ccff171e0e210ef18a0caaa80439b92865"
+      "sha256": "f9837495c0f8a2d8c5a65d41ddf8fea037c5f4caa350b60dc404d45a69dc1356"
     },
     {
       "path": "dist/tools/receipts.d.ts",
@@ -349,20 +365,20 @@
     },
     {
       "path": "dist/tools/verifiers.d.ts",
-      "sha256": "dbd8964dc8b6a964452e759452a7464f85663be7981b1d49a33c354fa684b8e7"
+      "sha256": "89a21f773fc6d812c014c53215e167dfd8c2099f75e6a8baef5f4d2b3ecc1e31"
     },
     {
       "path": "dist/tools/verifiers.js",
-      "sha256": "281888247a4a0971aba0e7a7b10da26350bec9b71c76b99f4035b372f3940181"
+      "sha256": "dbf5ac57bdc9b8381b45da47ba1b6595d416eeeff29eef8a3063ebf65b734c75"
     },
     {
       "path": "dist/types.d.ts",
-      "sha256": "76dce4c4f2fbcd666576f5380beb2df6615c8fa7acb626fa41547145f35f7c7b"
+      "sha256": "9f2e76a062f4c101664104cc1cadaf49442866bb6377de152d53c4de76064d47"
     },
     {
       "path": "dist/types.js",
       "sha256": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881"
     }
   ],
-  "aggregate_sha256": "755b4b9196714f31d61a7caa10dec37cc15d7a369874095628c37d7b33f3b473"
+  "aggregate_sha256": "9bfca84eea8136d1b08c5bf5ee907da603bf4bc0b72f9f28762b5ae9096f81cf"
 }

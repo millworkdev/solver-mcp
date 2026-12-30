@@ -118,7 +118,7 @@ export const connectVerifierTool = {
         "Requires access=public or managed, an https endpoint, display name, version, and a caller-owned idempotency_key. " +
         "Never pass an adapter secret, account key, or auth handle. A malformed handler is never reported as ready. " +
         "This does not start a model run. Protected adapter keys stay on Millwork's private browser setup page. " +
-        "Omit verifier_id on a later solver_submit only for the output-presence baseline, which is not semantic verification.",
+        "Pass the returned verifier_id to solver_submit, or save the check for the organization in the Millwork app.",
     annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -138,7 +138,8 @@ export const connectVerifierTool = {
             endpoint: { type: "string", minLength: 8 },
             name: { type: "string", minLength: 1 },
             version: { type: "string", minLength: 1 },
-            data_class: { type: "string", enum: ["public", "sandbox", "tenant_internal"] },
+            data_class: { type: "string", enum: ["public", "sandbox", "tenant_internal"],
+                description: "The one data class this check may judge. Omit it for public and sandbox." },
             declare_deterministic: { type: "boolean" },
             idempotency_key: { type: "string", minLength: 1 },
         },
@@ -156,9 +157,9 @@ export const connectVerifierTool = {
         if (!idempotencyKey.trim()) {
             throw new ToolInputError('solver_connect_verifier: "idempotency_key" must be a non-empty caller-owned value.');
         }
-        const dataClass = args.data_class === "sandbox" || args.data_class === "tenant_internal"
-            ? args.data_class
-            : "public";
+        // Without a choice the check may judge public and sandbox output. Internal
+        // data is never assumed.
+        const dataClasses = typeof args.data_class === "string" ? [args.data_class] : ["public", "sandbox"];
         const outcome = await context.backend.request({
             method: "POST",
             path: "verifiers",
@@ -168,7 +169,7 @@ export const connectVerifierTool = {
                 version: String(args.version),
                 kind: "endpoint",
                 endpoint: { url: endpoint, auth_ref: "" },
-                input_data_classes: [dataClass],
+                input_data_classes: dataClasses,
                 scoring: { correctness: "boolean_anchors", quality: "scalar_0_1" },
                 ...(args.declare_deterministic === true
                     ? { correctness_declaration: { method: "deterministic" } }
@@ -324,17 +325,60 @@ function recordedOperation(value) {
         return null;
     return value;
 }
-function pendingForOperation(view, operationKey) {
-    const pending = view.pending_key;
+/** What one connection read proves about the key of one private page. Anything
+ *  it does not prove is unknown. `rememberedHandle` is the key this operation
+ *  is already known to have saved. All clients share this rule and its case table. */
+export function privateKeyState(view, now, rememberedHandle) {
     const last = recordedOperation(view.last_operation);
-    if (!pending || !last || last.kind !== "stage" || last.phase !== "admitted")
-        return null;
-    if (last.resulting_state?.operation_key !== undefined && last.resulting_state.operation_key !== operationKey)
-        return null;
-    if (typeof pending.handle !== "string" || typeof pending.captured_generation !== "number"
-        || last.resulting_state?.handle !== pending.handle)
-        return null;
-    return { handle: pending.handle, captured_generation: pending.captured_generation };
+    const recorded = typeof last?.resulting_state?.handle === "string" ? last.resulting_state.handle : undefined;
+    const inUse = (handle) => handle !== undefined && view.status === "active" && view.handle === handle;
+    if (last?.kind === "promote" && last.phase === "committed")
+        return inUse(recorded) ? "connected" : "completed";
+    if (view.status === "unknown")
+        return "unknown";
+    const own = last?.kind === "stage" ? recorded ?? rememberedHandle : rememberedHandle;
+    if (own !== undefined) {
+        if (view.pending_key?.handle === own)
+            return "waiting";
+        if (inUse(own))
+            return "connected";
+        if (view.last_test?.outcome === "failed" && view.last_test.handle === own)
+            return "failed";
+        return view.last_operation && !last ? "unknown" : "replaced";
+    }
+    if (last?.kind !== "intent" || last.phase !== "created")
+        return "unknown";
+    const expiresAt = Date.parse(String(last.resulting_state?.expires_at));
+    if (Number.isNaN(expiresAt) || typeof last.generation !== "number" || typeof view.generation !== "number")
+        return "unknown";
+    return expiresAt <= now || last.generation !== view.generation ? "closed" : "open";
+}
+const CONTINUE_STATE = {
+    open: "action_required", closed: "expired", waiting: "unknown", connected: "done", completed: "done",
+    failed: "test_failed", replaced: "changed", unknown: "unknown",
+};
+const START_NEW_SETUP = { type: "start_new_private_setup", tool: "solver_start_verifier_connection" };
+function nextContinueAction(state) {
+    switch (state) {
+        case "action_required": return { next_action: {
+                type: "inspect_or_complete_private_entry",
+                detail: "No key entered for this exact operation is ready to test. Complete its private page, then inspect the same operation_key; do not paste or re-enter a key in a tool call.",
+            } };
+        case "expired": return { next_action: { ...START_NEW_SETUP,
+                detail: "The private page of this operation no longer takes a key. Start a new intent for the same verifier with a new idempotency_key; do not reuse its continue_url or ask for the endpoint key.",
+            } };
+        case "test_failed": return { next_action: { ...START_NEW_SETUP,
+                detail: "The endpoint did not accept this key, and Millwork does not use it. Correct the endpoint or key, then start a new intent with a new idempotency_key.",
+            } };
+        case "changed": return { next_action: { ...START_NEW_SETUP,
+                detail: "The key entered for this operation is not in use and no longer waiting for its test. Read the connection first. Start a new intent with a new idempotency_key only if this key is still wanted.",
+            } };
+        case "unknown": return { next_action: {
+                type: "resume_same_operation",
+                detail: "Inspect and continue this same operation_key. Do not start another setup or re-enter the key while the outcome is unknown.",
+            } };
+        default: return {};
+    }
 }
 export const continueVerifierConnectionTool = {
     name: "solver_continue_verifier_connection",
@@ -364,72 +408,42 @@ export const continueVerifierConnectionTool = {
         if (!Number.isFinite(expiresAt)) {
             throw new ToolInputError('solver_continue_verifier_connection: "intent_expires_at" must be the expiry returned by solver_start_verifier_connection.');
         }
-        if (expiresAt <= Date.now()) {
-            return {
-                operation: "verifier_connection_continue",
-                state: "expired",
-                verifier_id: verifierId,
-                operation_key: operationKey,
-                intent_expires_at: intentExpiresAt,
-                next_action: {
-                    type: "start_new_private_setup",
-                    tool: "solver_start_verifier_connection",
-                    detail: "This protected-entry handoff expired. Start a new intent for the same verifier; do not reuse its continue_url or ask for the endpoint key.",
-                },
-            };
-        }
         const path = `verifiers/${encodeURIComponent(verifierId)}/connection`;
         const before = await context.backend.request({ method: "GET", path, query: { operation_key: operationKey } });
-        const pending = pendingForOperation(before, operationKey);
-        if (!pending) {
+        const found = privateKeyState(before, Date.now());
+        const { handle, captured_generation } = before.pending_key ?? {};
+        if (found !== "waiting" || typeof handle !== "string" || typeof captured_generation !== "number") {
+            const state = CONTINUE_STATE[found];
             return {
                 operation: "verifier_connection_continue",
-                state: before.status === "unknown" || (before.last_operation && "status" in before.last_operation)
-                    ? "unknown"
-                    : "action_required",
+                state,
                 verifier_id: verifierId,
                 operation_key: operationKey,
                 connection: before,
-                next_action: {
-                    type: "inspect_or_complete_private_entry",
-                    detail: "No key entered for this exact operation is ready to test. Complete its private page, then inspect the same operation_key; do not paste or re-enter a key in a tool call.",
-                },
+                ...nextContinueAction(state),
             };
         }
-        let attempted = false;
         try {
             await context.backend.request({
                 method: "POST",
                 path: `${path}/test`,
-                body: { ...pending, operation_key: operationKey },
+                body: { handle, captured_generation, operation_key: operationKey },
                 idempotencyKey,
             });
-            attempted = true;
         }
         catch {
             // A missing acknowledgement proves nothing. The authenticated read below
             // is the only source for the operation's reported outcome.
         }
         const connection = await context.backend.request({ method: "GET", path, query: { operation_key: operationKey } });
-        const last = recordedOperation(connection.last_operation);
-        const committed = last?.kind === "promote" && last.phase === "committed";
-        const failed = connection.last_test?.outcome === "failed" && connection.last_test.handle === pending.handle;
-        const stillPending = connection.pending_key?.handle === pending.handle;
-        const state = committed || (connection.status === "active" && connection.handle === pending.handle)
-            ? "done"
-            : failed ? "test_failed" : stillPending || !attempted ? "unknown" : "changed";
+        const state = CONTINUE_STATE[privateKeyState(connection, Date.now(), handle)];
         return {
             operation: "verifier_connection_continue",
             state,
             verifier_id: verifierId,
             operation_key: operationKey,
             connection,
-            ...(state === "unknown" ? {
-                next_action: {
-                    type: "resume_same_operation",
-                    detail: "Inspect and continue this same operation_key. Do not start another setup or re-enter the key while the outcome is unknown.",
-                },
-            } : {}),
+            ...nextContinueAction(state),
         };
     },
 };

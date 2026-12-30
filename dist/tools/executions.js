@@ -1,4 +1,5 @@
 import { BASELINE_REFUSAL_MESSAGE, withCheckPresentation, withCheckPresentationFromReceipt } from "../recordedCheckPresentation.js";
+import { readCheckFeedback } from "#solver-run-admission";
 import { submitWithRunAdmission } from "../executionAdmission.js";
 import { assertRequiredPresent, ToolInputError } from "../toolDefinition.js";
 /**
@@ -10,7 +11,8 @@ import { assertRequiredPresent, ToolInputError } from "../toolDefinition.js";
 // markdown file is not resolvable by an MCP client, so ExecutionRequest's
 // own required fields (task, policy) are inlined here alongside the
 // hard-required idempotency_key. verifier_id is optional: omitting it uses
-// the backend's built-in output-presence baseline, not semantic verification.
+// the organization's saved check, or the built-in output-presence baseline
+// when none is saved. basic_check is read here and never sent.
 const taskSchema = {
     type: "object",
     required: ["objective"],
@@ -57,7 +59,8 @@ export const submitTool = {
     description: "Submit a live task using the exact saved model the user approved (POST /v1/executions). " +
         "Before calling, name the task, provider account/connection, exact model, model-usage budget, runtime limit, provider billing, and Millwork platform fee, then obtain explicit paid-run approval. " +
         "Set routing.required_arm_id to the chosen arm_id so another model cannot be selected. The budget is not a hard cap on a provider call already running. " +
-        "Use a unique idempotency_key; omit verifier_id only for the built-in output-presence baseline, which is not semantic verification.",
+        "Use a unique idempotency_key. Omit verifier_id to use the output check saved for the organization; if none is saved, only the built-in output-presence baseline runs, which is not semantic verification. " +
+        "If the saved check cannot be used, the tool stops before submission and gives the reason.",
     inputSchema: {
         type: "object",
         required: ["task", "policy", "idempotency_key"],
@@ -67,7 +70,12 @@ export const submitTool = {
         properties: {
             task: taskSchema,
             policy: policySchema,
-            verifier_id: { type: "string", minLength: 1 },
+            verifier_id: { type: "string", minLength: 1,
+                description: "An output check for this run. It wins over the saved check." },
+            verifier_hash: { type: "string", minLength: 1, maxLength: 200,
+                description: "The reviewed definition of verifier_id. The run is refused if the check has changed. Copy it from retry_check_arguments when retrying after host approval." },
+            basic_check: { type: "boolean",
+                description: "True runs only the built-in output-presence baseline, even when an output check is saved. Ask the person first; cannot be combined with verifier_id." },
             mode: { enum: ["live", "echo"], default: "live" },
             routing: {
                 type: "object",
@@ -124,44 +132,50 @@ export const submitTool = {
     },
     async handler(args, context) {
         assertRequiredPresent("solver_submit", submitTool.inputSchema, args);
-        const { idempotency_key: idempotencyKey, ...body } = args;
+        const { idempotency_key: idempotencyKey, basic_check: basicCheckArgument, ...body } = args;
         if (typeof idempotencyKey !== "string" || idempotencyKey.trim().length === 0) {
             throw new ToolInputError('solver_submit: "idempotency_key" must be a non-empty caller-owned value.');
         }
         if (body.byok_inventory && (body.tested_byok || body.mode === "echo" || body.verifier_id)) {
             throw new ToolInputError("solver_submit: inventory consent requires the built-in live check and cannot be combined with tested customer-provider consent.");
         }
-        const echoSelected = body.mode === "echo";
+        const basicCheck = basicCheckArgument === true;
         const omittedVerifier = typeof body.verifier_id !== "string" || body.verifier_id.trim().length === 0;
-        // Echo is the platform test, not the output-presence baseline.
-        const baselineSelected = omittedVerifier && !echoSelected;
-        if (context.refuseBaselineSubmit === true && baselineSelected) {
+        if (basicCheck && !omittedVerifier) {
+            throw new ToolInputError("solver_submit: pass basic_check or verifier_id, not both. basic_check runs without your own output check.");
+        }
+        if (body.verifier_hash !== undefined && omittedVerifier) {
+            throw new ToolInputError("solver_submit: verifier_hash needs verifier_id. It names the reviewed definition of that check.");
+        }
+        // Echo is the platform test: it has no output check and reads no saved one.
+        if (body.mode === "echo") {
+            const outcome = await context.backend.request({ method: "POST", path: "executions", body, idempotencyKey });
+            return withCheckPresentation(outcome, { platformTestSelected: omittedVerifier });
+        }
+        if (omittedVerifier)
+            delete body.verifier_id;
+        // A member key has no saved check to look for, so nothing can replace the baseline.
+        if (context.refuseBaselineSubmit === true && (basicCheck || (omittedVerifier && context.backend.usesMemberKey))) {
             throw new ToolInputError(BASELINE_REFUSAL_MESSAGE);
         }
-        const outcome = echoSelected
-            ? await context.backend.request({
-                method: "POST",
-                path: "executions",
-                body,
-                idempotencyKey,
-            })
-            : await submitWithRunAdmission({
-                backend: context.backend,
-                request: body,
-                replayKey: idempotencyKey,
-            });
-        return withCheckPresentation(outcome, {
-            baselineSelected,
-            platformTestSelected: omittedVerifier && echoSelected,
+        const submitted = await submitWithRunAdmission({
+            backend: context.backend,
+            request: body,
+            replayKey: idempotencyKey,
+            basicCheck,
+            refuseBasicCheck: context.refuseBaselineSubmit === true,
         });
+        return withCheckPresentation(submitted.execution, { baselineSelected: submitted.basicCheck });
     },
 };
+const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "expired"]);
 /** `solver_status` -> `GET /v1/executions/{id}`. */
 export const statusTool = {
     name: "solver_status",
     description: "Read a run's progress or final outcome (GET /v1/executions/{id}). " +
         "Follow provider_key_recovery.next_action when the run is paused, then check the same execution again. " +
-        "Poll queued or running work without a recovery action until it reaches a terminal state.",
+        "Poll queued or running work without a recovery action until it reaches a terminal state. " +
+        "check_feedback reports what the run's output check answered. Only availability=available with is_correct=true is a pass; every other value means there is no pass to report.",
     inputSchema: {
         type: "object",
         required: ["execution_id"],
@@ -173,12 +187,20 @@ export const statusTool = {
             method: "GET",
             path: `executions/${encodeURIComponent(String(args.execution_id))}`,
         });
+        const executionId = String(args.execution_id);
+        const pending = { availability: "pending", execution_id: executionId };
         if (outcome.provider_key_recovery)
-            return withCheckPresentation(outcome);
-        return withCheckPresentationFromReceipt(outcome, () => context.backend.request({
+            return { ...withCheckPresentation(outcome), check_feedback: pending };
+        // One receipt read answers both. Its failure is part of the answer.
+        const receipt = context.backend.request({
             method: "GET",
-            path: `receipts/${encodeURIComponent(String(args.execution_id))}`,
-        }));
+            path: `receipts/${encodeURIComponent(executionId)}`,
+        });
+        const feedback = await readCheckFeedback(executionId, () => receipt);
+        const presented = await withCheckPresentationFromReceipt(outcome, () => receipt);
+        // A run that is still going has no result to miss yet.
+        const finished = TERMINAL_STATUSES.has(outcome.status);
+        return { ...presented, check_feedback: feedback.availability === "unavailable" && !finished ? pending : feedback };
     },
 };
 /** `solver_cancel` -> `POST /v1/executions/{id}/cancel`. */

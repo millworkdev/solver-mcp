@@ -77,7 +77,7 @@ export declare function providerLifecycleStatus(view: ProviderDeprecation | Prov
     route_id_trust: string;
     revision_id: string;
     revision: number;
-    state: "deprecated" | "retired";
+    state: "retired" | "deprecated";
     listed: false;
     next: {
         actor: "provider" | "operator" | "none";
@@ -106,7 +106,7 @@ export declare function providerProfileStatus(view: ProviderProfileView): {
         activation_scope: "loaded_manifest" | null;
         exposure: {
             catalog: "hidden" | "canary_only" | "visible" | "unobserved";
-            execution: "unobserved" | "closed" | "admission_open";
+            execution: "closed" | "unobserved" | "admission_open";
             degraded: boolean;
             label: "In manifest" | "Catalog visible" | "Canary only" | "Admission open" | "Exposure unobserved";
         } | null;
@@ -147,7 +147,7 @@ export declare function providerWorkspaceStatus(view: ProviderWorkspaceView): {
         t2_valid_until: string | null;
         expired: boolean;
         probe: {
-            status: "active" | "expired" | "revoked" | "none" | "closed";
+            status: "active" | "expired" | "revoked" | "closed" | "none";
             expires_at: string | null;
         };
         next: {
@@ -161,7 +161,7 @@ export declare function providerWorkspaceStatus(view: ProviderWorkspaceView): {
         activation_scope: "loaded_manifest" | null;
         exposure: {
             catalog: "hidden" | "canary_only" | "visible" | "unobserved";
-            execution: "unobserved" | "closed" | "admission_open";
+            execution: "closed" | "unobserved" | "admission_open";
             degraded: boolean;
             label: "In manifest" | "Catalog visible" | "Canary only" | "Admission open" | "Exposure unobserved";
         } | null;
